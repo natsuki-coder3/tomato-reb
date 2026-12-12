@@ -19,6 +19,13 @@ anotar o que for comprovado e identificar o que precisa de investigação.
 Não guardaremos senhas ou chaves nos arquivos do projeto. Ao final, saberemos
 melhor quais chamadas podem ser adaptadas e o que ainda depende do servidor.
 
+Andamento: identificamos como o aplicativo pede feed, busca e detalhes, e que
+essas chamadas passam por uma sessão nativa do Android. Encontramos o endereço
+padrão da API e testamos duas rotas sem login: categorias respondeu com 12
+categorias; o feed respondeu HTTP 403, recusando a chamada simples. O teste
+não identifica o motivo da recusa. A compatibilidade da sessão com iOS ainda
+está sendo investigada. Não fizemos testes de login.
+
 ETAPA 2 — CATÁLOGO E BUSCA
 Com a conexão compreendida, vamos tentar carregar os dados reais do catálogo,
 montar a tela inicial, a busca e as telas de detalhes, e tratar carregamento,
