@@ -59,6 +59,22 @@ final class TomatoAPITests: XCTestCase {
         let response = try JSONDecoder().decode(CategoriesResponse.self, from: Data(#"{"categories":[{"name":"Aventura","cape":"http://example.invalid/a.jpg"}]}"#.utf8))
         XCTAssertNil(response.categories[0].imageURL)
     }
+
+    func testFeedSectionsPassesVersionAndParsesSyntheticResponse() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubProtocol.self]
+        StubProtocol.handler = { request in
+            XCTAssertEqual(request.url?.path, "/v2/animes/feed")
+            XCTAssertEqual(request.httpMethod, "GET")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "x-app"), "test-version")
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            // Synthetic payload: no real feed response is available yet.
+            return (response, Data(#"{"data":[{"type":1234,"future_field":true}]}"#.utf8))
+        }
+        let client = try TomatoAPI(baseURL: URL(string: "https://example.invalid")!, session: URLSession(configuration: config))
+        let feed = try await client.feedSections(appVersion: "test-version")
+        XCTAssertEqual(feed.sections, [.object(["type": .number(1234), "future_field": .bool(true)])])
+    }
 }
 
 private final class StubProtocol: URLProtocol {

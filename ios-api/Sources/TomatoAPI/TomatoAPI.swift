@@ -31,6 +31,11 @@ public struct TomatoAPI {
         try await request(path: "v2/animes/feed", extraHeaders: ["x-app": appVersion])
     }
 
+    /// Parse the envelope while leaving the as-yet-unverified sections intact.
+    public func feedSections(appVersion: String) async throws -> FeedResponse {
+        try FeedResponse(json: await feed(appVersion: appVersion))
+    }
+
     public func categories() async throws -> JSONValue {
         try await request(path: "v2/content/categories")
     }
