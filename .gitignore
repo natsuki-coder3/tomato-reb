@@ -1,0 +1,12 @@
+# Android originals, analysis output and local tools stay on this computer.
+/*.apk
+/*.zip
+/analysis/
+/tools/
+
+# Generated build output and local Xcode settings.
+/ios/build/
+/ios/*.xcodeproj/
+**/.build/
+**/.DS_Store
+**/xcuserdata/

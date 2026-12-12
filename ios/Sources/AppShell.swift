@@ -1,0 +1,40 @@
+import SwiftUI
+
+private enum AppTab: Hashable {
+    case home
+    case search
+    case favorites
+}
+
+struct AppShell: View {
+    @State private var selectedTab: AppTab = .home
+
+    var body: some View {
+        TabView(selection: $selectedTab) {
+            NavigationStack {
+                HomeScreen()
+            }
+            .tabItem { Label("Início", systemImage: "house") }
+            .tag(AppTab.home)
+
+            NavigationStack {
+                SearchScreen()
+            }
+            .tabItem { Label("Busca", systemImage: "magnifyingglass") }
+            .tag(AppTab.search)
+
+            NavigationStack {
+                FavoritesScreen()
+            }
+            .tabItem { Label("Favoritos", systemImage: "heart") }
+            .tag(AppTab.favorites)
+        }
+        .tint(.red)
+    }
+}
+
+struct AppShell_Previews: PreviewProvider {
+    static var previews: some View {
+        AppShell()
+    }
+}
