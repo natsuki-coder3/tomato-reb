@@ -18,6 +18,8 @@ jobs:
         run: swift test --package-path ios-api
       - name: Build unsigned IPA
         run: sh ios/build-unsigned.sh
+      - name: Verify IPA metadata
+        run: python3 ios/verify_ipa.py ios/build/unsigned/TomatoPersonal-unsigned.ipa
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
