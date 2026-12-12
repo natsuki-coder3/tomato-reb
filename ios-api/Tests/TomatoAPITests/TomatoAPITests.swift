@@ -33,7 +33,7 @@ final class TomatoAPITests: XCTestCase {
 
     func testObservedCategoryResponse() throws {
         // One object from the public response; no account data or credentials.
-        let sample = #"{"status":true,"message":"Categories found!","categories":[{"name":"Aventura","cape":"https://cdn.tomatoanimes.com/cape/GW0MNKmz4gO7SzSclJQmDiHeKrePHFGSMPHbMovsoiZAjzJpKS.jpg","color":"#6d9dce"}]}"#
+        let sample = ##"{"status":true,"message":"Categories found!","categories":[{"name":"Aventura","cape":"https://cdn.tomatoanimes.com/cape/GW0MNKmz4gO7SzSclJQmDiHeKrePHFGSMPHbMovsoiZAjzJpKS.jpg","color":"#6d9dce"}]}"##
         let response = try JSONDecoder().decode(CategoriesResponse.self, from: Data(sample.utf8))
         XCTAssertEqual(response.status, true)
         XCTAssertEqual(response.categories.count, 1)
@@ -48,7 +48,7 @@ final class TomatoAPITests: XCTestCase {
         StubProtocol.handler = { request in
             XCTAssertEqual(request.url?.path, "/v2/content/categories")
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            return (response, Data(#"{"status":true,"message":"Categories found!","categories":[{"name":"Aventura","cape":"https://cdn.tomatoanimes.com/cape/GW0MNKmz4gO7SzSclJQmDiHeKrePHFGSMPHbMovsoiZAjzJpKS.jpg","color":"#6d9dce"}]}"#.utf8))
+            return (response, Data(##"{"status":true,"message":"Categories found!","categories":[{"name":"Aventura","cape":"https://cdn.tomatoanimes.com/cape/GW0MNKmz4gO7SzSclJQmDiHeKrePHFGSMPHbMovsoiZAjzJpKS.jpg","color":"#6d9dce"}]}"##.utf8))
         }
         let client = try TomatoAPI(baseURL: URL(string: "https://example.invalid")!, session: URLSession(configuration: config))
         let result = try await client.categoryList()
