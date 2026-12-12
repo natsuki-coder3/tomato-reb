@@ -18,7 +18,7 @@
 
 ## 🌱 O que está crescendo aqui?
 
-Uma tentativa de levar o Tomato para iOS a partir do aplicativo Android, **sem acesso ao código-fonte original**. O projeto é para uso pessoal; qualquer ideia de distribuição pública depende de conversar com os criadores originais.
+Uma tentativa de levar o Tomato para iOS a partir do aplicativo Android, **sem acesso ao código-fonte original**. O projeto é experimental e independente dos criadores originais.
 
 O que temos por enquanto é uma **base inicial** em SwiftUI. O catálogo, o login e a reprodução ainda não estão conectados. Nada de confundir o brotinho com o tomate pronto! 🍅
 
@@ -35,7 +35,7 @@ O que temos por enquanto é uma **base inicial** em SwiftUI. O catálogo, o logi
 2. Use a **AltStore Classic** para assinar e instalar o arquivo no iPhone.
 3. Explore a estrutura inicial sabendo que as funções do aplicativo ainda estão em construção.
 
-O repositório é privado: entre na conta GitHub que tem acesso para baixar a release. A instalação da prévia pela AltStore ainda não foi confirmada.
+A instalação da prévia pela AltStore ainda não foi confirmada.
 
 ## 🪴 Próximos cuidados
 

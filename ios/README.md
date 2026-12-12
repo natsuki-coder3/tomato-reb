@@ -26,4 +26,4 @@ O projeto é gerado de `project.yml`; o arquivo `.xcodeproj` não está incluíd
 
 ## GitHub Actions
 
-O workflow `.github/workflows/ios-build.yml`, na raiz do projeto, pode ser iniciado manualmente na aba Actions de um repositório privado. Ele executa os testes do pacote API, compila no macOS e guarda o IPA sem assinatura como artefato por sete dias. O `.gitignore` exclui os APKs, arquivos ZIP, ferramentas baixadas e análise local. Verifique o conteúdo antes de enviar qualquer arquivo para o GitHub.
+O workflow `.github/workflows/ios-build.yml`, na raiz do projeto, pode ser iniciado manualmente na aba Actions do repositório. Ele executa os testes do pacote API, compila no macOS e guarda o IPA sem assinatura como artefato por sete dias. O `.gitignore` exclui os APKs, arquivos ZIP, ferramentas baixadas e análise local. Verifique o conteúdo antes de enviar qualquer arquivo para o GitHub.
