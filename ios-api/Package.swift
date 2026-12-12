@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "TomatoAPI",
-    platforms: [.iOS(.v15)],
+    platforms: [.iOS(.v15), .macOS(.v12)],
     products: [.library(name: "TomatoAPI", targets: ["TomatoAPI"])],
     targets: [
         .target(name: "TomatoAPI"),
