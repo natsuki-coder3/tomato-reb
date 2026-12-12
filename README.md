@@ -10,7 +10,7 @@
 ![Plataforma: iOS](https://img.shields.io/badge/plataforma-iOS-333333?style=for-the-badge&logo=apple)
 ![Uso: pessoal](https://img.shields.io/badge/uso-pessoal-f2a900?style=for-the-badge)
 
-[🍅 Baixar a prévia](https://github.com/natsuki-coder3/tomato-reb/releases/tag/v0.1.1-preview) · [🔧 Compilações](https://github.com/natsuki-coder3/tomato-reb/actions) · [📖 Sobre o projeto iOS](ios/README.md)
+[🍅 Baixar a prévia](https://github.com/natsuki-coder3/tomato-reb/releases/tag/v0.2.0-preview) · [🔧 Compilações](https://github.com/natsuki-coder3/tomato-reb/actions) · [📖 Sobre o projeto iOS](ios/README.md)
 
 </div>
 
@@ -31,7 +31,7 @@ O que temos por enquanto é uma **base inicial** em SwiftUI. A tela inicial most
 
 ## 📲 Quer testar a prévia?
 
-1. Abra a [release de prévia](https://github.com/natsuki-coder3/tomato-reb/releases/tag/v0.1.1-preview) e baixe `TomatoPersonal-unsigned.ipa` em **Assets**.
+1. Abra a [release de prévia](https://github.com/natsuki-coder3/tomato-reb/releases/tag/v0.2.0-preview) e baixe `TomatoPersonal-unsigned.ipa` em **Assets**.
 2. Use a **AltStore Classic** para assinar e instalar o arquivo no iPhone.
 3. Explore a estrutura inicial sabendo que as funções do aplicativo ainda estão em construção.
 
