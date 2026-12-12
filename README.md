@@ -20,11 +20,11 @@
 
 Uma tentativa de levar o Tomato para iOS a partir do aplicativo Android, **sem acesso ao código-fonte original**. O projeto é experimental e independente dos criadores originais.
 
-O que temos por enquanto é uma **base inicial** em SwiftUI. O catálogo, o login e a reprodução ainda não estão conectados. Nada de confundir o brotinho com o tomate pronto! 🍅
+O que temos por enquanto é uma **base inicial** em SwiftUI. A tela inicial mostra categorias obtidas do serviço; a lista de animes, o login e a reprodução ainda não estão conectados. Nada de confundir o brotinho com o tomate pronto! 🍅
 
 ## 🧺 O que já tem na cesta
 
-- Navegação inicial para início, busca e favoritos, com avisos sobre as funções ainda indisponíveis.
+- Navegação inicial para início, busca e favoritos, com categorias reais na tela inicial e avisos sobre as funções ainda indisponíveis.
 - Uma primeira camada de API baseada em caminhos observados no aplicativo Android, ainda sem integração com as telas ou autenticação validada.
 - Um componente inicial de vídeo que recebe uma URL já autorizada, ainda sem integração com o aplicativo.
 - Compilação no GitHub Actions, para trabalhar no Windows sem precisar de um Mac próprio.

@@ -35,6 +35,12 @@ public struct TomatoAPI {
         try await request(path: "v2/content/categories")
     }
 
+    /// Decode the response shape observed on the public category endpoint.
+    public func categoryList() async throws -> CategoriesResponse {
+        let value = try await categories()
+        return try JSONDecoder().decode(CategoriesResponse.self, from: JSONEncoder().encode(value))
+    }
+
     /// `tags` is deliberately generic until the backend's accepted type is known.
     public func search(text: String, contentType: JSONValue, page: Int, tags: JSONValue? = nil) async throws -> JSONValue {
         var body: [String: JSONValue] = ["search": .string(text), "content_type": contentType, "page": .number(Double(page))]

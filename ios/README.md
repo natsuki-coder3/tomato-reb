@@ -1,6 +1,6 @@
 # Base iOS pessoal
 
-Esta é uma base SwiftUI para iOS 16 ou posterior com abas de início, busca e favoritos. O projeto inclui o código inicial do cliente HTTP em `../ios-api` e do player em `../ios-player`, mas as telas ainda não estão conectadas a eles. Não contém catálogo nem login funcional e não é uma versão funcional do aplicativo original.
+Esta é uma base SwiftUI para iOS 16 ou posterior com abas de início, busca e favoritos. A tela inicial solicita as categorias públicas usando o cliente HTTP em `../ios-api`. A lista de animes, o login e o player em `../ios-player` ainda não estão conectados; esta não é uma versão funcional completa do aplicativo original.
 
 ## Preparar e compilar no macOS remoto
 

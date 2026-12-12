@@ -7,9 +7,9 @@ sem ter o código-fonte original. O trabalho avança em etapas para que cada
 versão possa ser testada no iPhone.
 
 ONDE ESTAMOS
-Uma base inicial em SwiftUI foi compilada e apareceu no iPhone. Há abas
-iniciais e código preparado para chamadas de rede e reprodução, mas catálogo,
-login e player ainda não estão integrados. O IPA é gerado sem assinatura e a
+Uma base inicial em SwiftUI foi compilada e apareceu no iPhone. A próxima
+prévia acrescenta categorias reais à tela inicial; lista de animes, login e
+player ainda não estão integrados. O IPA é gerado sem assinatura e a
 AltStore pode assiná-lo ao instalar. Ainda não é o aplicativo completo.
 
 ETAPA 1 — ENTENDER A CONEXÃO
@@ -23,7 +23,8 @@ Andamento: identificamos como o aplicativo pede feed, busca e detalhes, e que
 essas chamadas passam por uma sessão nativa do Android. Encontramos o endereço
 padrão da API e testamos duas rotas sem login: categorias respondeu com 12
 categorias; o feed respondeu HTTP 403, recusando a chamada simples. O teste
-não identifica o motivo da recusa. A compatibilidade da sessão com iOS ainda
+retornou a mensagem "authentication failed", mas não identifica qual requisito
+de autenticação falta. A compatibilidade da sessão com iOS ainda
 está sendo investigada. Não fizemos testes de login.
 
 ETAPA 2 — CATÁLOGO E BUSCA
