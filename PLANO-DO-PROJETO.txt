@@ -1,0 +1,52 @@
+TOMATO PARA IOS — PLANO DO PROJETO
+=================================
+
+OBJETIVO
+Construir uma versão do Tomato para iPhone a partir do aplicativo Android,
+sem ter o código-fonte original. O trabalho avança em etapas para que cada
+versão possa ser testada no iPhone.
+
+ONDE ESTAMOS
+Uma base inicial em SwiftUI foi compilada e apareceu no iPhone. Há abas
+iniciais e código preparado para chamadas de rede e reprodução, mas catálogo,
+login e player ainda não estão integrados. O IPA é gerado sem assinatura e a
+AltStore pode assiná-lo ao instalar. Ainda não é o aplicativo completo.
+
+ETAPA 1 — ENTENDER A CONEXÃO
+Vamos descobrir como o aplicativo Android encontra o servidor, organiza as
+requisições e mantém a sessão. Vamos analisar o APK e o material extraído,
+anotar o que for comprovado e identificar o que precisa de investigação.
+Não guardaremos senhas ou chaves nos arquivos do projeto. Ao final, saberemos
+melhor quais chamadas podem ser adaptadas e o que ainda depende do servidor.
+
+ETAPA 2 — CATÁLOGO E BUSCA
+Com a conexão compreendida, vamos tentar carregar os dados reais do catálogo,
+montar a tela inicial, a busca e as telas de detalhes, e tratar carregamento,
+listas vazias e erros. Primeiro precisamos confirmar o formato dos dados.
+
+ETAPA 3 — EPISÓDIOS E PLAYER
+Vamos investigar como o aplicativo obtém episódios e vídeos, integrar um
+reprodutor para iOS e cuidar de controles e legendas. A reprodução precisa
+ser testada em um iPhone; a existência do player inicial não prova que o fluxo
+de vídeo funciona.
+
+ETAPA 4 — CONTA, FAVORITOS E HISTÓRICO
+Vamos adaptar o login conforme o fluxo oferecido pelo serviço, implementar
+favoritos e acompanhar o progresso dos episódios. Algumas funções podem
+precisar de compatibilidade ou suporte do servidor original.
+
+ETAPA 5 — VISUAL E ACABAMENTO
+Vamos aproximar a aparência e a navegação do aplicativo Android, criar uma
+identidade visual apropriada, revisar acessibilidade e corrigir problemas
+descobertos durante os testes.
+
+ETAPA 6 — BUILD E TESTES NO IPHONE
+O GitHub Actions compila a versão iOS e gera um IPA sem assinatura. Depois,
+a AltStore pode assiná-lo e instalá-lo. Vamos testar versões progressivas no
+aparelho e registrar os resultados. A instalação e a renovação dependem da
+configuração da conta Apple e da AltStore do usuário.
+
+IMPORTANTE SOBRE O PRAZO
+Não há prazo fechado. A conexão e a autenticação são as principais incertezas:
+alguns recursos podem exigir suporte dos criadores ou do servidor. O plano
+será atualizado conforme as descobertas e cada etapa for concluída.
