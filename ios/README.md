@@ -22,8 +22,8 @@ O identificador `local.tomato.personal` é provisório e pode ser alterado confo
 
 ## Estado da validação
 
-O projeto é gerado de `project.yml`; o arquivo `.xcodeproj` não está incluído. Esta base foi criada em Windows sem acesso a Xcode, por isso a geração, compilação, interface e instalação ainda não foram verificadas em macOS ou iPhone.
+O projeto é gerado de `project.yml`; o arquivo `.xcodeproj` não está incluído. O GitHub Actions gerou o projeto e compilou a prévia sem assinatura em macOS; os testes do pacote API passaram. A interface e a instalação ainda não foram verificadas em um iPhone.
 
 ## GitHub Actions
 
-O workflow `.github/workflows/ios-build.yml`, na raiz do projeto, pode ser iniciado manualmente na aba Actions de um repositório privado. Ele executa os testes do pacote API, compila no macOS e guarda o IPA sem assinatura como artefato por sete dias. A configuração ainda não foi executada; erros de compilação ou de testes podem exigir correções. O `.gitignore` exclui os APKs, arquivos ZIP, ferramentas baixadas e análise local. Verifique o conteúdo antes de enviar qualquer arquivo para o GitHub.
+O workflow `.github/workflows/ios-build.yml`, na raiz do projeto, pode ser iniciado manualmente na aba Actions de um repositório privado. Ele executa os testes do pacote API, compila no macOS e guarda o IPA sem assinatura como artefato por sete dias. O `.gitignore` exclui os APKs, arquivos ZIP, ferramentas baixadas e análise local. Verifique o conteúdo antes de enviar qualquer arquivo para o GitHub.
