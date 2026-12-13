@@ -17,6 +17,7 @@ private struct FireTitle: Codable, Identifiable {
                 return url
             }
         }
+        guard let poster_src, poster_src.scheme?.lowercased() == "https", poster_src.host != nil else { return nil }
         return poster_src
     }
 }
@@ -79,6 +80,9 @@ private enum FireAPI {
         let request = URLRequest(url: url, cachePolicy: cachePolicy, timeoutInterval: 30)
         let (bytes, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        guard http.url?.scheme?.lowercased() == "https", http.url?.host?.lowercased() == "api.animefire.one" else {
+            throw URLError(.badServerResponse)
+        }
         guard http.statusCode == 200 else {
             throw NSError(domain: "AnimeFire", code: http.statusCode, userInfo: [
                 NSLocalizedDescriptionKey: "O AnimeFire respondeu com HTTP \(http.statusCode)."
