@@ -1,5 +1,6 @@
 import SwiftUI
 import AVKit
+import Foundation
 
 /// Plays a URL already obtained and authorized by the application.
 /// Authentication, stream resolution and history belong to the caller.
@@ -73,6 +74,7 @@ struct TomatoVideoPlayer: View {
 
     @MainActor
     private func loadAndMonitor() async {
+        guard !Task.isCancelled else { return }
         player?.pause()
         status = .loading
         let item = AVPlayerItem(url: url)
@@ -80,17 +82,23 @@ struct TomatoVideoPlayer: View {
         player = currentPlayer
         if autoplay { currentPlayer.play() }
 
-        while !Task.isCancelled {
+        var loadingSince: TimeInterval? = ProcessInfo.processInfo.systemUptime
+        while !Task.isCancelled, player === currentPlayer {
             if item.status == .failed || currentPlayer.status == .failed {
                 status = .failed
-                currentPlayer.pause()
                 break
             }
 
-            if item.status == .readyToPlay {
-                status = currentPlayer.timeControlStatus == .waitingToPlayAtSpecifiedRate
-                    ? .loading : .ready
+            if item.status == .readyToPlay, currentPlayer.timeControlStatus != .waitingToPlayAtSpecifiedRate {
+                loadingSince = nil
+                status = .ready
             } else {
+                let now = ProcessInfo.processInfo.systemUptime
+                if let loadingSince, now - loadingSince >= 30 {
+                    status = .failed
+                    break
+                }
+                loadingSince = loadingSince ?? now
                 status = .loading
             }
 
