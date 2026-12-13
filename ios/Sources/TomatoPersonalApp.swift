@@ -9,7 +9,10 @@ struct TomatoPersonalApp: App {
     var body: some Scene {
         WindowGroup {
 #if PLAYER_TEST
-            PlayerTestScreen()
+            TabView {
+                AnimeFireCatalog().tabItem { Label("Catálogo", systemImage: "film.stack") }
+                PlayerTestScreen().tabItem { Label("Testes", systemImage: "play.rectangle") }
+            }.tint(.red)
 #elseif DEBUG
             if ProcessInfo.processInfo.arguments.contains("--test-player") {
                 PlayerTestScreen()

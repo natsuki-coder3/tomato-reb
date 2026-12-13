@@ -2,6 +2,7 @@ import SwiftUI
 
 private enum AppTab: Hashable {
     case home
+    case catalog
     case search
     case favorites
 }
@@ -16,6 +17,10 @@ struct AppShell: View {
             }
             .tabItem { Label("Início", systemImage: "house") }
             .tag(AppTab.home)
+
+            AnimeFireCatalog()
+                .tabItem { Label("AnimeFire", systemImage: "film.stack") }
+                .tag(AppTab.catalog)
 
             NavigationStack {
                 SearchScreen()
