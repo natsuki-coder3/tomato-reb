@@ -8,10 +8,19 @@ struct TomatoVideoPlayer: View {
     let url: URL
     var title: String? = nil
     var autoplay = true
+    var preservesPositionOnURLChange = false
+    var refreshURL: (() async throws -> URL)? = nil
 
     @State private var player: AVPlayer?
     @State private var status: PlaybackStatus = .loading
     @State private var retryCount = 0
+    @State private var pendingResume: ResumePoint?
+    @State private var lastRequest: PlaybackRequest?
+
+    private struct ResumePoint {
+        let time: CMTime
+        let shouldPlay: Bool
+    }
 
     private enum PlaybackStatus: Equatable {
         case loading
@@ -69,32 +78,69 @@ struct TomatoVideoPlayer: View {
         .onDisappear {
             player?.pause()
             player = nil
+            pendingResume = nil
+            lastRequest = nil
         }
     }
 
     @MainActor
     private func loadAndMonitor() async {
         guard !Task.isCancelled else { return }
+        let request = PlaybackRequest(url: url, retryCount: retryCount)
+        let isRetry = lastRequest?.url == url && lastRequest?.retryCount != retryCount
+        if preservesPositionOnURLChange, pendingResume == nil, let player,
+           player.currentItem?.status == .readyToPlay {
+            pendingResume = ResumePoint(time: player.currentTime(),
+                                        shouldPlay: player.timeControlStatus != .paused)
+        }
         player?.pause()
+        player = nil
+        lastRequest = request
         status = .loading
-        let item = AVPlayerItem(url: url)
+        let source: URL
+        do {
+            if isRetry, let refreshURL { source = try await refreshURL() }
+            else { source = url }
+        } catch {
+            if !Task.isCancelled, lastRequest == request { status = .failed }
+            return
+        }
+        guard !Task.isCancelled, lastRequest == request else { return }
+        let item = AVPlayerItem(url: source)
         let currentPlayer = AVPlayer(playerItem: item)
         player = currentPlayer
-        if autoplay { currentPlayer.play() }
+        if pendingResume == nil, autoplay { currentPlayer.play() }
 
         var loadingSince: TimeInterval? = ProcessInfo.processInfo.systemUptime
+        var lastReadyPoint: ResumePoint?
         while !Task.isCancelled, player === currentPlayer {
             if item.status == .failed || currentPlayer.status == .failed {
+                if preservesPositionOnURLChange, pendingResume == nil { pendingResume = lastReadyPoint }
+                currentPlayer.pause()
                 status = .failed
                 break
             }
 
+            if item.status == .readyToPlay, let resume = pendingResume {
+                if resume.time.seconds.isFinite && resume.time.seconds > 0 {
+                    await currentPlayer.seek(to: resume.time, toleranceBefore: .zero, toleranceAfter: .zero)
+                }
+                guard !Task.isCancelled, player === currentPlayer else { return }
+                pendingResume = nil
+                if resume.shouldPlay { currentPlayer.play() }
+            }
             if item.status == .readyToPlay, currentPlayer.timeControlStatus != .waitingToPlayAtSpecifiedRate {
+                if preservesPositionOnURLChange {
+                    lastReadyPoint = ResumePoint(time: currentPlayer.currentTime(),
+                                                 shouldPlay: currentPlayer.timeControlStatus != .paused)
+                }
                 loadingSince = nil
                 status = .ready
             } else {
                 let now = ProcessInfo.processInfo.systemUptime
                 if let loadingSince, now - loadingSince >= 30 {
+                    if preservesPositionOnURLChange, pendingResume == nil { pendingResume = lastReadyPoint }
+                    currentPlayer.pause()
                     status = .failed
                     break
                 }
@@ -109,7 +155,5 @@ struct TomatoVideoPlayer: View {
             }
         }
 
-        // A task replaced for another URL must never stop the newer player.
-        currentPlayer.pause()
     }
 }

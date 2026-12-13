@@ -28,6 +28,24 @@ struct TomatoPersonalApp: App {
 
 #if DEBUG || PLAYER_TEST
 private struct PlayerTestScreen: View {
+    private enum LiveChannel: String, CaseIterable {
+        case naruto = "Naruto Brasil"
+        case onePiece = "One Piece BR"
+        case anime = "Pluto TV Anime"
+        case action = "Pluto TV Anime Ação"
+
+        var url: URL {
+            let id: String
+            switch self {
+            case .naruto: id = "5f6df5a173d7340007c559f7"
+            case .onePiece: id = "624b1c8d4321e200073ee421"
+            case .anime: id = "5f12136385bccc00070142ed"
+            case .action: id = "604b79c558393100078faeef"
+            }
+            return URL(string: "https://jmp2.uk/plu-\(id).m3u8")!
+        }
+    }
+
     @State private var showingImporter = false
     @State private var media: TestMedia?
     @State private var importFailed = false
@@ -48,6 +66,21 @@ private struct PlayerTestScreen: View {
                 .buttonStyle(.borderedProminent)
                 if episodeRequest != nil { ProgressView("Buscando episódio…") }
                 if let episodeError { Text(episodeError) }
+                Text("Anime ao vivo").font(.headline)
+                Text("Pluto TV Brasil via IPTV-org • A programação já está em andamento.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Menu(media?.liveTitle ?? "Escolher canal") {
+                    ForEach(LiveChannel.allCases, id: \.self) { channel in
+                        Button(channel.rawValue) {
+                            episodeRequest = nil
+                            episodeError = nil
+                            media = TestMedia(url: channel.url, liveTitle: channel.rawValue)
+                            importFailed = false
+                        }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
                 Divider()
                 Button("Abrir vídeo dos Arquivos") {
                     episodeRequest = nil

@@ -5,6 +5,7 @@ private enum AppTab: Hashable {
     case catalog
     case search
     case favorites
+    case account
 }
 
 struct AppShell: View {
@@ -29,10 +30,16 @@ struct AppShell: View {
             .tag(AppTab.search)
 
             NavigationStack {
-                FavoritesScreen()
+                AnimeFireFavorites()
             }
             .tabItem { Label("Favoritos", systemImage: "heart") }
             .tag(AppTab.favorites)
+
+            NavigationStack {
+                SettingsScreen()
+            }
+            .tabItem { Label("Ajustes", systemImage: "gearshape") }
+            .tag(AppTab.account)
         }
         .tint(.red)
     }

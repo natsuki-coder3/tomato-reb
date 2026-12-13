@@ -3,7 +3,7 @@ import SwiftUI
 struct HomeScreen: View {
     private enum CategoryState {
         case loading
-        case loaded([TomatoCategory])
+        case loaded([TomatoCategory], refreshFailed: Bool = false)
         case failed
     }
 
@@ -25,7 +25,10 @@ struct HomeScreen: View {
                     ProgressView("Carregando categorias…")
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 32)
-                case .loaded(let categories):
+                case .loaded(let categories, let refreshFailed):
+                    if refreshFailed {
+                        categoryRetry(message: "Não foi possível atualizar as categorias.")
+                    }
                     if categories.isEmpty {
                         Text("Nenhuma categoria disponível no momento.")
                             .foregroundStyle(.secondary)
@@ -37,10 +40,7 @@ struct HomeScreen: View {
                         }
                     }
                 case .failed:
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Não foi possível carregar as categorias.")
-                        Button("Tentar novamente") { Task { await loadCategories() } }
-                    }
+                    categoryRetry(message: "Não foi possível carregar as categorias.")
                 }
             }
             .padding()
@@ -50,20 +50,38 @@ struct HomeScreen: View {
         .refreshable { await loadCategories() }
     }
 
+    private func categoryRetry(message: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(message)
+            Button("Tentar novamente") { Task { await loadCategories() } }
+        }
+    }
+
     @MainActor
     private func loadCategories() async {
+        guard !Task.isCancelled else { return }
         let requestID = UUID()
         activeRequest = requestID
-        categoryState = .loading
+        switch categoryState {
+        case .loaded:
+            break
+        case .loading, .failed:
+            categoryState = .loading
+        }
+        defer {
+            if activeRequest == requestID, case .loading = categoryState {
+                categoryState = .failed
+            }
+        }
         do {
             guard let url = URL(string: "https://prod-api.tomatoanimes.com") else {
-                categoryState = .failed
+                showCategoryFailure()
                 return
             }
             let response = try await TomatoAPI(baseURL: url).categoryList()
             guard !Task.isCancelled, activeRequest == requestID else { return }
             guard response.status != false else {
-                categoryState = .failed
+                showCategoryFailure()
                 return
             }
             categoryState = .loaded(response.categories)
@@ -71,6 +89,15 @@ struct HomeScreen: View {
             return
         } catch {
             guard !Task.isCancelled, activeRequest == requestID else { return }
+            showCategoryFailure()
+        }
+    }
+
+    @MainActor
+    private func showCategoryFailure() {
+        if case .loaded(let categories, _) = categoryState {
+            categoryState = .loaded(categories, refreshFailed: true)
+        } else {
             categoryState = .failed
         }
     }
@@ -98,17 +125,6 @@ private struct CategoryCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(category.name)
-    }
-}
-
-struct SearchScreen: View {
-    var body: some View {
-        UnavailableContent(
-            title: "Busca indisponível",
-            message: "A busca ainda não está disponível nesta versão.",
-            symbol: "magnifyingglass"
-        )
-        .navigationTitle("Busca")
     }
 }
 
