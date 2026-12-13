@@ -116,34 +116,60 @@ private struct FireResults: View {
     @State private var attempt = 0
 
     var body: some View {
-        List {
-            if let meta { Text("\(meta.total) títulos").foregroundStyle(.secondary) }
-            ForEach(titles) { anime in
-                NavigationLink {
-                    FireSeriesView(anime: anime)
-                } label: {
-                    HStack {
-                        AsyncImage(url: anime.thumbnailURL) { image in
-                            image.resizable().scaledToFill()
-                        } placeholder: { Color.secondary.opacity(0.15) }
-                        .frame(width: 48, height: 68).clipped().cornerRadius(5)
-                        VStack(alignment: .leading) {
-                            Text(anime.name).font(.headline)
-                            if let audio = anime.audio { Text(audio).font(.caption).foregroundStyle(.secondary) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(query.isEmpty ? "Animes" : "Resultados")
+                        .font(.title2.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    if let meta { Text("\(meta.total) títulos").font(.caption).foregroundStyle(.secondary) }
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 105), spacing: 12)], alignment: .leading, spacing: 20) {
+                    ForEach(titles) { anime in
+                        NavigationLink {
+                            FireSeriesView(anime: anime)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                AsyncImage(url: anime.thumbnailURL) { image in
+                                    image.resizable().scaledToFill()
+                                } placeholder: {
+                                    Color(red: 27 / 255, green: 27 / 255, blue: 27 / 255)
+                                        .overlay(Image(systemName: "film").foregroundStyle(.secondary))
+                                }
+                                .aspectRatio(0.7, contentMode: .fit)
+                                .clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                Text(anime.name)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(2)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                if let audio = anime.audio {
+                                    Text(audio).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
                         }
+                        .buttonStyle(.plain)
                     }
                 }
+                if loading { ProgressView("Buscando títulos…").frame(maxWidth: .infinity).padding() }
+                else if let error {
+                    Text(error).foregroundStyle(.secondary)
+                    Button("Tentar novamente") { loading = true; attempt += 1 }
+                } else if let meta, page < meta.last_page {
+                    Button("Carregar mais títulos") { loading = true; page += 1 }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity)
+                } else if titles.isEmpty {
+                    Text("Nenhum título encontrado.").foregroundStyle(.secondary)
+                }
             }
-            if loading { ProgressView("Buscando títulos…") }
-            else if let error {
-                Text(error)
-                Button("Tentar novamente") { loading = true; attempt += 1 }
-            } else if let meta, page < meta.last_page {
-                Button("Carregar mais títulos") { loading = true; page += 1 }
-            } else if titles.isEmpty {
-                Text("Nenhum título encontrado.")
-            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
+        .background(Color(red: 16 / 255, green: 16 / 255, blue: 16 / 255))
         .task(id: [page, attempt]) {
             guard meta?.current_page != page else { return }
             do {

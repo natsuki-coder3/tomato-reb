@@ -39,7 +39,8 @@ struct AppShell: View {
             .tabItem { Label("Ajustes", systemImage: "gearshape") }
             .tag(AppTab.account)
         }
-        .tint(.red)
+        .tint(Color(red: 229 / 255, green: 57 / 255, blue: 53 / 255))
+        .preferredColorScheme(.dark)
     }
 }
 
