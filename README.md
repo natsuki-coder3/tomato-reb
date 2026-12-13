@@ -10,7 +10,7 @@
 ![Plataforma: iOS](https://img.shields.io/badge/plataforma-iOS-333333?style=for-the-badge&logo=apple)
 ![Uso: pessoal](https://img.shields.io/badge/uso-pessoal-f2a900?style=for-the-badge)
 
-[🍅 Baixar a prévia](https://github.com/natsuki-coder3/tomato-reb/releases/tag/v0.2.0-preview) · [🔧 Compilações](https://github.com/natsuki-coder3/tomato-reb/actions) · [📖 Sobre o projeto iOS](ios/README.md)
+[🍅 Baixar o Tomato 1.0.0](https://github.com/natsuki-coder3/tomato-reb/releases/tag/v1.0.0) · [🔧 Compilações](https://github.com/natsuki-coder3/tomato-reb/actions) · [📖 Sobre o projeto iOS](ios/README.md)
 
 </div>
 
@@ -20,22 +20,22 @@
 
 Uma tentativa de levar o Tomato para iOS a partir do aplicativo Android, **sem acesso ao código-fonte original**. O projeto é experimental e independente dos criadores originais.
 
-O que temos por enquanto é uma **base inicial** em SwiftUI. A tela inicial mostra categorias obtidas do serviço; a lista de animes, o login e a reprodução ainda não estão conectados. Nada de confundir o brotinho com o tomate pronto! 🍅
+O aplicativo em SwiftUI oferece o catálogo AnimeFire com busca, temporadas, episódios e reprodução no iPhone.
 
 ## 🧺 O que já tem na cesta
 
-- Navegação inicial para início, busca e favoritos, com categorias reais na tela inicial e avisos sobre as funções ainda indisponíveis.
-- Uma primeira camada de API baseada em caminhos observados no aplicativo Android, ainda sem integração com as telas ou autenticação validada.
-- Um componente inicial de vídeo que recebe uma URL já autorizada, ainda sem integração com o aplicativo.
+- Catálogo AnimeFire com busca, escolha de temporada, episódio e faixa de áudio.
+- Favoritos salvos no aparelho e ajustes para abertura do player em tela cheia.
+- Busca de metadados AniList e categorias na tela inicial.
 - Compilação no GitHub Actions, para trabalhar no Windows sem precisar de um Mac próprio.
 
-## 📲 Quer testar a prévia?
+## 📲 Instalação
 
-1. Abra a [release de prévia](https://github.com/natsuki-coder3/tomato-reb/releases/tag/v0.2.0-preview) e baixe `TomatoPersonal-unsigned.ipa` em **Assets**.
+1. Abra a [release 1.0.0](https://github.com/natsuki-coder3/tomato-reb/releases/tag/v1.0.0) e baixe `Tomato-Principal-unsigned.ipa` em **Assets**.
 2. Use a **AltStore Classic** para assinar e instalar o arquivo no iPhone.
-3. Explore a estrutura inicial sabendo que as funções do aplicativo ainda estão em construção.
+3. Abra o catálogo e escolha um episódio.
 
-A instalação da prévia pela AltStore ainda não foi confirmada.
+O IPA requer assinatura para instalação. O player não força a orientação horizontal.
 
 ## 🪴 Próximos cuidados
 

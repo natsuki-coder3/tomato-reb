@@ -1,6 +1,6 @@
 # Base iOS pessoal
 
-Esta é uma base SwiftUI para iOS 16 ou posterior com abas de início, busca e favoritos. A tela inicial solicita as categorias públicas usando o cliente HTTP em `../ios-api`. A lista de animes, o login e o player em `../ios-player` ainda não estão conectados; esta não é uma versão funcional completa do aplicativo original.
+Aplicativo SwiftUI para iOS 16 ou posterior com catálogo AnimeFire, busca, favoritos locais e ajustes. A tela inicial solicita categorias usando o cliente em `../ios-api`, e o catálogo usa o player em `../ios-player` para reproduzir episódios.
 
 ## Preparar e compilar no macOS remoto
 
@@ -22,7 +22,7 @@ O identificador `local.tomato.personal` é provisório e pode ser alterado confo
 
 ## Estado da validação
 
-O projeto é gerado de `project.yml`; o arquivo `.xcodeproj` não está incluído. O GitHub Actions gerou o projeto e compilou a prévia sem assinatura em macOS; os testes do pacote API passaram. A interface e a instalação ainda não foram verificadas em um iPhone.
+O projeto é gerado de `project.yml`; o arquivo `.xcodeproj` não está incluído. O GitHub Actions compilou a versão principal sem assinatura em macOS e executou os testes do pacote API. A reprodução no catálogo de teste foi confirmada no iPhone. As novas telas de favoritos e ajustes ainda precisam ser verificadas no aparelho.
 
 ## GitHub Actions
 

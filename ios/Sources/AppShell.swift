@@ -2,8 +2,10 @@ import SwiftUI
 
 private enum AppTab: Hashable {
     case home
+    case catalog
     case search
     case favorites
+    case account
 }
 
 struct AppShell: View {
@@ -17,6 +19,10 @@ struct AppShell: View {
             .tabItem { Label("Início", systemImage: "house") }
             .tag(AppTab.home)
 
+            AnimeFireCatalog()
+                .tabItem { Label("AnimeFire", systemImage: "film.stack") }
+                .tag(AppTab.catalog)
+
             NavigationStack {
                 SearchScreen()
             }
@@ -24,10 +30,16 @@ struct AppShell: View {
             .tag(AppTab.search)
 
             NavigationStack {
-                FavoritesScreen()
+                AnimeFireFavorites()
             }
             .tabItem { Label("Favoritos", systemImage: "heart") }
             .tag(AppTab.favorites)
+
+            NavigationStack {
+                SettingsScreen()
+            }
+            .tabItem { Label("Ajustes", systemImage: "gearshape") }
+            .tag(AppTab.account)
         }
         .tint(.red)
     }

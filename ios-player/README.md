@@ -12,4 +12,6 @@ Use `autoplay: false` para deixar a reprodução sob controle do usuário. A vie
 
 O componente não busca episódios, não autentica requisições nem implementa seleção manual de qualidade, histórico, anúncios, Cast ou legendas externas. Aceita somente URLs que o AVPlayer consiga acessar diretamente e não configura cabeçalhos HTTP personalizados. Formato, codecs, permissões de rede, reprodução real e comportamento da interface dependem de teste com mídia autorizada em um iPhone.
 
-Este arquivo foi preparado no Windows. Até o momento não foi compilado com Xcode nem testado em dispositivo iOS.
+Para testar o player dentro do Tomato, adicione `--test-player` aos argumentos de execução do esquema Debug no Xcode e rode o app. Use **Abrir vídeo dos Arquivos** para escolher um vídeo local, ou **Testar stream da Apple** para carregar o HLS [Bip Bop](https://developer.apple.com/streaming/examples/). Os dois caminhos usam o `TomatoVideoPlayer`. Use os controles nativos para verificar vídeo, áudio, pausa e avanço. A compilação e a reprodução no iOS ainda precisam ser verificadas.
+
+Para testar por instalação no iPhone, selecione `player_test` ao executar **Build iOS (unsigned)** no GitHub Actions ou rode `sh ios/build-unsigned.sh --player-test` no macOS. O `TomatoPlayerTest-unsigned.ipa` requer assinatura, tem um identificador próprio e abre direto na tela de teste. Coloque o MP4 em Arquivos no iPhone antes de escolher o vídeo no app.
