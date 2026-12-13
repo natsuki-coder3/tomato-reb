@@ -10,6 +10,8 @@ struct TomatoVideoPlayer: View {
     var autoplay = true
     var preservesPositionOnURLChange = false
     var refreshURL: (() async throws -> URL)? = nil
+    var onEnd: (() -> Void)? = nil
+    var onPlaybackStarted: (() -> Void)? = nil
 
     @State private var player: AVPlayer?
     @State private var status: PlaybackStatus = .loading
@@ -81,6 +83,10 @@ struct TomatoVideoPlayer: View {
             pendingResume = nil
             lastRequest = nil
         }
+        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { notification in
+            guard let item = notification.object as? AVPlayerItem, item === player?.currentItem else { return }
+            onEnd?()
+        }
     }
 
     @MainActor
@@ -113,6 +119,7 @@ struct TomatoVideoPlayer: View {
 
         var loadingSince: TimeInterval? = ProcessInfo.processInfo.systemUptime
         var lastReadyPoint: ResumePoint?
+        var reportedPlayback = false
         while !Task.isCancelled, player === currentPlayer {
             if item.status == .failed || currentPlayer.status == .failed {
                 if preservesPositionOnURLChange, pendingResume == nil { pendingResume = lastReadyPoint }
@@ -130,6 +137,10 @@ struct TomatoVideoPlayer: View {
                 if resume.shouldPlay { currentPlayer.play() }
             }
             if item.status == .readyToPlay, currentPlayer.timeControlStatus != .waitingToPlayAtSpecifiedRate {
+                if !reportedPlayback, currentPlayer.rate > 0, currentPlayer.currentTime().seconds > 0 {
+                    reportedPlayback = true
+                    onPlaybackStarted?()
+                }
                 if preservesPositionOnURLChange {
                     lastReadyPoint = ResumePoint(time: currentPlayer.currentTime(),
                                                  shouldPlay: currentPlayer.timeControlStatus != .paused)

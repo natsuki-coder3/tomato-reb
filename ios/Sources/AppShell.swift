@@ -2,8 +2,8 @@ import SwiftUI
 
 private enum AppTab: Hashable {
     case home
-    case catalog
     case search
+    case watching
     case favorites
     case account
 }
@@ -13,21 +13,19 @@ struct AppShell: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            NavigationStack {
-                HomeScreen()
-            }
+            AnimeFireCatalog()
             .tabItem { Label("Início", systemImage: "house") }
             .tag(AppTab.home)
 
-            AnimeFireCatalog()
-                .tabItem { Label("AnimeFire", systemImage: "film.stack") }
-                .tag(AppTab.catalog)
-
-            NavigationStack {
-                SearchScreen()
-            }
+            AnimeFireCatalog(title: "Busca")
             .tabItem { Label("Busca", systemImage: "magnifyingglass") }
             .tag(AppTab.search)
+
+            NavigationStack {
+                AnimeFireWatching()
+            }
+            .tabItem { Label("Assistindo", systemImage: "play.rectangle") }
+            .tag(AppTab.watching)
 
             NavigationStack {
                 AnimeFireFavorites()
