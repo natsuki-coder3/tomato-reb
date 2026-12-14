@@ -6,13 +6,14 @@ import UniformTypeIdentifiers
 
 @main
 struct TomatoPersonalApp: App {
+    @UIApplicationDelegateAdaptor(YumeApplicationDelegate.self) private var applicationDelegate
     var body: some Scene {
         WindowGroup {
 #if PLAYER_TEST
             TabView {
                 AnimeFireCatalog().tabItem { Label("Catálogo", systemImage: "film.stack") }
                 PlayerTestScreen().tabItem { Label("Testes", systemImage: "play.rectangle") }
-            }.tint(.red)
+            }.tint(Color(red: 160 / 255, green: 45 / 255, blue: 245 / 255))
 #elseif DEBUG
             if ProcessInfo.processInfo.arguments.contains("--test-player") {
                 PlayerTestScreen()

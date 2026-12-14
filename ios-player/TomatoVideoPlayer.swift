@@ -61,18 +61,12 @@ struct TomatoVideoPlayer: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let title, !title.isEmpty {
-                Text(title)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-            }
-
-            ZStack {
+        ZStack {
                 Color.black
 
                 if let player {
                     VideoPlayer(player: player)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
 
                 switch status {
@@ -96,9 +90,9 @@ struct TomatoVideoPlayer: View {
                     .padding()
                     .background(.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
                 }
-            }
-            .aspectRatio(16 / 9, contentMode: .fit)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
         .task(id: PlaybackRequest(url: url, retryCount: retryCount)) {
             await loadAndMonitor()
         }

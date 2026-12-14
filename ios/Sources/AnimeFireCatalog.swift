@@ -35,18 +35,6 @@ private struct FireGenreCatalog: Decodable {
 
 private struct FireData<Value: Decodable>: Decodable { let data: Value }
 
-private struct FireEpisode: Codable, Identifiable {
-    let id: String
-    let season: Int
-    let number: Double
-    let title: String?
-    var label: String { "Episódio " + number.formatted() }
-}
-
-private struct FireSeries: Decodable {
-    let episodes: [FireEpisode]
-}
-
 private struct FireStream: Decodable {
     let audio: String
     let url: URL?
@@ -376,8 +364,8 @@ private struct FireSeriesView: View {
             let groups = Dictionary(grouping: series.episodes, by: \.season)
             List {
                 if groups.isEmpty { Text("Nenhum episódio disponível.") }
-                ForEach(groups.keys.sorted(), id: \.self) { season in
-                    NavigationLink("Temporada \(season)") {
+                ForEach(groups.keys.sorted { ($0 ?? Int.max) < ($1 ?? Int.max) }, id: \.self) { season in
+                    NavigationLink(season.map { "Temporada \($0)" } ?? "Temporada não informada") {
                         List((groups[season] ?? []).sorted { $0.number < $1.number }) { episode in
                             NavigationLink {
                                 FireLoad(path: "episode/" + episode.id) { (playback: FirePlayback) in
@@ -390,7 +378,7 @@ private struct FireSeriesView: View {
                                     if let title = episode.title { Text(title).font(.subheadline) }
                                 }
                             }
-                        }.navigationTitle("Temporada \(season)")
+                        }.navigationTitle(season.map { "Temporada \($0)" } ?? "Temporada não informada")
                     }
                 }
             }
@@ -576,6 +564,8 @@ private struct FirePlayerView: View {
     @State private var nextError: String?
     @State private var sessionID = UUID()
     @State private var reachedEnd = false
+    @State private var showClose = true
+    @State private var controlsRevision = 0
     @AppStorage("fullscreenPlayback") private var fullscreenPlayback = true
 
     init(anime: FireTitle, episode: FireEpisode, episodes: [FireEpisode], playback: FirePlayback) {
@@ -587,7 +577,7 @@ private struct FirePlayerView: View {
 
     private var nextEpisode: FireEpisode? {
         let ordered = episodes.sorted {
-            $0.season == $1.season ? $0.number < $1.number : $0.season < $1.season
+            $0.season == $1.season ? $0.number < $1.number : ($0.season ?? Int.max) < ($1.season ?? Int.max)
         }
         guard let index = ordered.firstIndex(where: { $0.id == episode.id }), index + 1 < ordered.count else { return nil }
         return ordered[index + 1]
@@ -598,7 +588,7 @@ private struct FirePlayerView: View {
             .sorted { $0.audio == "dublado" && $1.audio != "dublado" }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Temporada \(episode.season) · \(episode.label)").font(.headline)
+                Text("\(episode.seasonLabel) · \(episode.label)").font(.headline)
                 if streams.indices.contains(selected), let url = streams[selected].url {
                     Picker("Áudio", selection: $selected) {
                         ForEach(streams.indices, id: \.self) { i in
@@ -609,24 +599,45 @@ private struct FirePlayerView: View {
                     Button("Assistir em tela cheia") { showingPlayer = true }
                     .onAppear { if fullscreenPlayback { showingPlayer = true } }
                     .fullScreenCover(isPresented: $showingPlayer) {
-                        NavigationStack {
-                            VStack {
+                        ZStack(alignment: .topLeading) {
+                            Color.black.ignoresSafeArea()
                             FireTrackedVideo(anime: anime, episode: episode, url: url, audio: audio, onEnd: {
-                        if nextEpisode == nil { reachedEnd = true }
-                        else { Task { await advance() } }
-                    })
-                    .id(episode.id)
+                                if nextEpisode == nil { reachedEnd = true }
+                                else { Task { await advance() } }
+                            })
+                            .id(episode.id)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            if advancing { ProgressView("Carregando próximo episódio…").tint(.white) }
-                            if reachedEnd { Text("Você chegou ao último episódio disponível.").foregroundStyle(.white) }
-                            if let nextError {
-                                Text(nextError).foregroundStyle(.white)
-                                Button("Tentar próximo episódio novamente") { Task { await advance() } }
+                            .ignoresSafeArea()
+                            VStack(alignment: .leading) {
+                                if showClose {
+                                    Button("Fechar") { showingPlayer = false }
+                                        .buttonStyle(.bordered)
+                                }
+                                if advancing { ProgressView("Carregando próximo episódio…").tint(.white) }
+                                if reachedEnd { Text("Você chegou ao último episódio disponível.").foregroundStyle(.white) }
+                                if let nextError {
+                                    Text(nextError).foregroundStyle(.white)
+                                    Button("Tentar próximo episódio novamente") { Task { await advance() } }
+                                }
                             }
-                            }
-                            .background(Color.black)
-                            .toolbar { ToolbarItem(placement: .navigationBarLeading) { Button("Fechar") { showingPlayer = false } } }
+                            .foregroundStyle(.white)
+                            .padding()
                         }
+                        .statusBarHidden(true)
+                        .simultaneousGesture(TapGesture().onEnded {
+                            showClose = true
+                            controlsRevision += 1
+                        })
+                        .task(id: controlsRevision) {
+                            try? await Task.sleep(nanoseconds: 4_000_000_000)
+                            if !Task.isCancelled { showClose = false }
+                        }
+                        .onAppear {
+                            showClose = true
+                            controlsRevision += 1
+                            PlaybackOrientation.setLandscape()
+                        }
+                        .onDisappear { PlaybackOrientation.restorePortrait() }
                     }
                 } else { Text("Este episódio está sem faixas disponíveis no AnimeFire.") }
             }.padding()

@@ -19,11 +19,11 @@ public struct WatchedAnime: Codable, Equatable {
 
 public struct WatchedEpisode: Codable, Equatable {
     public let id: String
-    public let season: Int
+    public let season: Int?
     public let number: Double
     public let title: String?
 
-    public init(id: String, season: Int, number: Double, title: String?) {
+    public init(id: String, season: Int?, number: Double, title: String?) {
         self.id = id
         self.season = season
         self.number = number
