@@ -3,6 +3,21 @@ import XCTest
 @testable import TomatoAPI
 
 final class WatchingStoreTests: XCTestCase {
+    func testOldPlayerStopCannotEndNewSessionAndDeleteBlocksLateProgress() async throws {
+        try await MainActor.run {
+            let store = WatchingStore(defaults: defaults())
+            let old = try store.beginSession(animeID: anime.id, episodeID: first.id)
+            try store.save(session: old, anime: anime, episode: first, positionSeconds: 95, durationSeconds: 100)
+            let next = try store.beginSession(animeID: anime.id, episodeID: second.id)
+            try store.endSession(old)
+            try store.save(session: next, anime: anime, episode: second, positionSeconds: 4, durationSeconds: 100)
+            XCTAssertEqual(try store.records().first?.episode.id, second.id)
+            try store.remove(animeID: anime.id)
+            XCTAssertThrowsError(try store.save(session: next, anime: anime, episode: second, positionSeconds: 7, durationSeconds: 100))
+            XCTAssertTrue(try store.records().isEmpty)
+        }
+    }
+
     private let anime = WatchedAnime(id: "anime-1", titles: ["BR": "Título"], audio: nil,
                                      poster_src: nil, poster_srcset: nil)
     private let first = WatchedEpisode(id: "ep-1", season: 1, number: 1, title: nil)

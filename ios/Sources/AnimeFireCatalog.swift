@@ -55,25 +55,6 @@ private struct FireStream: Decodable {
 
 private struct FirePlayback: Decodable { let streams: [FireStream] }
 
-private struct WatchingEntry: Codable, Identifiable {
-    let anime: FireTitle
-    let episode: FireEpisode
-    let updatedAt: Date
-    var id: String { anime.id }
-}
-
-private enum WatchingHistory {
-    static let key = "watchingAnime"
-
-    static func save(anime: FireTitle, episode: FireEpisode) {
-        let defaults = UserDefaults.standard
-        var entries = (try? JSONDecoder().decode([WatchingEntry].self, from: defaults.data(forKey: key) ?? Data())) ?? []
-        entries.removeAll { $0.id == anime.id }
-        entries.insert(WatchingEntry(anime: anime, episode: episode, updatedAt: Date()), at: 0)
-        if let data = try? JSONEncoder().encode(entries) { defaults.set(data, forKey: key) }
-    }
-}
-
 private enum FireAPI {
     static func get<Value: Decodable>(_ path: String, items: [URLQueryItem] = [], cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy) async throws -> Value {
         guard let url = FireRequestURL.make(path: path, items: items) else { throw URLError(.badURL) }
@@ -98,6 +79,7 @@ private struct FireHomeEpisodeParent: Decodable {
 }
 
 struct FireHome: View {
+    @AppStorage("watchingAnime") private var historyChange = Data()
     @State private var home: FireHomeData?
     @State private var failed = false
     @State private var loading = true
@@ -107,6 +89,26 @@ struct FireHome: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
+                    let _ = historyChange
+                    switch Result(catching: { try WatchingStore().records() }) {
+                    case .success(let records):
+                        if !records.isEmpty {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("Continuar assistindo").font(.title2.bold())
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    LazyHStack(spacing: 12) {
+                                        ForEach(Array(records.prefix(10))) { record in
+                                            NavigationLink { WatchingDestination(record: record) } label: {
+                                                WatchingCard(record: record)
+                                            }.buttonStyle(.plain)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    case .failure:
+                        Text("Não foi possível ler o histórico de reprodução.").foregroundStyle(.secondary)
+                    }
                     if let home {
                         if failed || home.hasIncompleteContent {
                             Text(failed ? "Não foi possível atualizar o início." : "Alguns itens não puderam ser carregados.")
@@ -451,6 +453,77 @@ private struct FireLoad<Value: Decodable, Content: View>: View {
     }
 }
 
+private struct FireTrackedVideo: View {
+    private struct Context {
+        let anime: WatchedAnime
+        let episode: WatchedEpisode
+        let session: WatchingSession?
+        let initialPosition: Double?
+    }
+    let anime: FireTitle
+    let episode: FireEpisode
+    let url: URL
+    let audio: String
+    let onEnd: () -> Void
+    @State private var context: Context?
+    @State private var historyError = false
+    @State private var ended = false
+
+    var body: some View {
+        VStack {
+            if let context {
+                TomatoVideoPlayer(url: url, title: episode.title ?? episode.label,
+                    preservesPositionOnURLChange: true, refreshURL: {
+                        let fresh: FireData<FirePlayback> = try await FireAPI.get(
+                            "episode/" + context.episode.id, cachePolicy: .reloadIgnoringLocalCacheData)
+                        guard let renewed = fresh.data.streams.first(where: {
+                            $0.audio == audio && !$0.is_offline && $0.url?.scheme == "https"
+                        })?.url else { throw URLError(.resourceUnavailable) }
+                        return renewed
+                    }, onEnd: {
+                        guard !ended else { return }
+                        ended = true
+                        onEnd()
+                    }, initialPositionSeconds: context.initialPosition,
+                    onProgress: { position, duration in
+                        guard let session = context.session else { return }
+                        do {
+                            try WatchingStore().save(session: session, anime: context.anime, episode: context.episode,
+                                                     positionSeconds: position, durationSeconds: duration)
+                        } catch WatchingStoreError.staleSession {
+                            // Removal or a newer session deliberately invalidates this callback.
+                        } catch { historyError = true }
+                    }, onStopped: {
+                        guard let session = context.session else { return }
+                        do { try WatchingStore().endSession(session) }
+                        catch { historyError = true }
+                    })
+            } else {
+                ProgressView().onAppear { prepare() }
+            }
+            if historyError { Text("Não foi possível salvar o histórico de reprodução.").foregroundStyle(.white) }
+        }
+    }
+
+    @MainActor
+    private func prepare() {
+        guard context == nil else { return }
+        let watchedAnime = WatchedAnime(id: anime.id, titles: anime.titles, audio: anime.audio,
+                                        poster_src: anime.poster_src, poster_srcset: anime.poster_srcset)
+        let watchedEpisode = WatchedEpisode(id: episode.id, season: episode.season, number: episode.number, title: episode.title)
+        let store = WatchingStore()
+        do {
+            let record = try store.records().first { $0.anime.id == anime.id && $0.episode.id == episode.id }
+            let session = try store.beginSession(animeID: anime.id, episodeID: episode.id)
+            context = Context(anime: watchedAnime, episode: watchedEpisode, session: session,
+                              initialPosition: record?.positionSeconds)
+        } catch {
+            historyError = true
+            context = Context(anime: watchedAnime, episode: watchedEpisode, session: nil, initialPosition: nil)
+        }
+    }
+}
+
 private struct FirePlayerView: View {
     let anime: FireTitle
     let episodes: [FireEpisode]
@@ -497,20 +570,9 @@ private struct FirePlayerView: View {
                     .fullScreenCover(isPresented: $showingPlayer) {
                         NavigationStack {
                             VStack {
-                            TomatoVideoPlayer(url: url, title: episode.title ?? episode.label,
-                                      preservesPositionOnURLChange: true, refreshURL: {
-                        let fresh: FireData<FirePlayback> = try await FireAPI.get(
-                            "episode/" + episode.id, cachePolicy: .reloadIgnoringLocalCacheData
-                        )
-                        guard let renewed = fresh.data.streams.first(where: {
-                            $0.audio == audio && !$0.is_offline && $0.url?.scheme == "https"
-                        })?.url else { throw URLError(.resourceUnavailable) }
-                        return renewed
-                    }, onEnd: {
+                            FireTrackedVideo(anime: anime, episode: episode, url: url, audio: audio, onEnd: {
                         if nextEpisode == nil { reachedEnd = true }
                         else { Task { await advance() } }
-                    }, onPlaybackStarted: {
-                        WatchingHistory.save(anime: anime, episode: episode)
                     })
                     .id(episode.id)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -561,36 +623,70 @@ private struct FirePlayerView: View {
     }
 }
 
+private struct WatchingDestination: View {
+    let record: WatchingRecord
+    private func validID(_ id: String) -> Bool {
+        !id.isEmpty && id != "." && id != ".." && !id.contains("/") &&
+            id.rangeOfCharacter(from: .whitespacesAndNewlines) == nil
+    }
+    var body: some View {
+        let anime = FireTitle(id: record.anime.id, titles: record.anime.titles, audio: record.anime.audio,
+                              poster_src: record.anime.poster_src, poster_srcset: record.anime.poster_srcset)
+        Group {
+            if validID(anime.id), validID(record.episode.id) {
+                FireLoad(path: "anime/" + anime.id) { (series: FireSeries) in
+                    if let episode = series.episodes.first(where: { $0.id == record.episode.id }) {
+                        FireLoad(path: "episode/" + episode.id) { (playback: FirePlayback) in
+                            FirePlayerView(anime: anime, episode: episode, episodes: series.episodes, playback: playback)
+                        }
+                    } else { Text("Este episódio não está mais disponível.") }
+                }
+            } else {
+                Text("Este item do histórico tem um identificador inválido e não pode ser aberto.")
+            }
+        }.navigationTitle(anime.name).navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct WatchingCard: View {
+    let record: WatchingRecord
+    var body: some View {
+        let anime = FireTitle(id: record.anime.id, titles: record.anime.titles, audio: record.anime.audio,
+                              poster_src: record.anime.poster_src, poster_srcset: record.anime.poster_srcset)
+        VStack(alignment: .leading, spacing: 6) {
+            AsyncImage(url: anime.thumbnailURL) { image in image.resizable().scaledToFill() }
+                placeholder: { Color.gray.overlay(Image(systemName: "film")) }
+                .frame(width: 112, height: 160).clipped().clipShape(RoundedRectangle(cornerRadius: 8))
+            Text(anime.name).font(.subheadline.weight(.semibold)).lineLimit(2).foregroundStyle(.primary)
+            Text("Episódio \(record.episode.number.formatted())").font(.caption).foregroundStyle(.secondary)
+            if let position = record.positionSeconds, let duration = record.durationSeconds {
+                ProgressView(value: position, total: duration)
+            }
+        }.frame(width: 112, alignment: .topLeading)
+    }
+}
+
 struct AnimeFireWatching: View {
-    @AppStorage("watchingAnime") private var historyData = Data()
+    @AppStorage("watchingAnime") private var historyChange = Data()
+    @State private var removalError = false
 
     var body: some View {
-        let entries = (try? JSONDecoder().decode([WatchingEntry].self, from: historyData)) ?? []
+        let _ = historyChange
         List {
-            if entries.isEmpty { Text("Os animes que você assistir aparecerão aqui.").foregroundStyle(.secondary) }
-            ForEach(entries) { entry in
-                NavigationLink {
-                    FireLoad(path: "anime/" + entry.anime.id) { (series: FireSeries) in
-                        if let episode = series.episodes.first(where: { $0.id == entry.episode.id }) {
-                            FireLoad(path: "episode/" + episode.id) { (playback: FirePlayback) in
-                                FirePlayerView(anime: entry.anime, episode: episode, episodes: series.episodes, playback: playback)
-                            }
-                        } else {
-                            Text("Este episódio não está mais disponível.")
-                        }
-                    }.navigationTitle(entry.anime.name).navigationBarTitleDisplayMode(.inline)
-                } label: {
-                    VStack(alignment: .leading) {
-                        Text(entry.anime.name).font(.headline)
-                        Text("Temporada \(entry.episode.season) · \(entry.episode.label)").foregroundStyle(.secondary)
-                    }
+            switch Result(catching: { try WatchingStore().records() }) {
+            case .success(let records):
+                if records.isEmpty { Text("Os animes que você assistir aparecerão aqui.").foregroundStyle(.secondary) }
+                ForEach(records) { record in
+                    NavigationLink { WatchingDestination(record: record) } label: { WatchingCard(record: record) }
+                }.onDelete { offsets in
+                    do {
+                        for index in offsets { try WatchingStore().remove(animeID: records[index].id) }
+                    } catch { removalError = true }
                 }
+            case .failure:
+                Text("Não foi possível ler o histórico de reprodução.").foregroundStyle(.secondary)
             }
-            .onDelete { offsets in
-                var updated = entries
-                updated.remove(atOffsets: offsets)
-                if let data = try? JSONEncoder().encode(updated) { historyData = data }
-            }
+            if removalError { Text("Não foi possível remover o histórico.").foregroundStyle(.secondary) }
         }.navigationTitle("Assistindo")
     }
 }

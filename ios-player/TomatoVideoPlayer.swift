@@ -2,6 +2,14 @@ import SwiftUI
 import AVKit
 import Foundation
 
+private final class PlaybackEvidence {
+    private let lock = NSLock()
+    private var playing = false
+    func markPlaying() { lock.lock(); defer { lock.unlock() }; playing = true }
+    func clear() { lock.lock(); defer { lock.unlock() }; playing = false }
+    func wasPlaying() -> Bool { lock.lock(); defer { lock.unlock() }; return playing }
+}
+
 /// Plays a URL already obtained and authorized by the application.
 /// Authentication, stream resolution and history belong to the caller.
 struct TomatoVideoPlayer: View {
@@ -12,16 +20,29 @@ struct TomatoVideoPlayer: View {
     var refreshURL: (() async throws -> URL)? = nil
     var onEnd: (() -> Void)? = nil
     var onPlaybackStarted: (() -> Void)? = nil
+    /// Used only on the first load of this view; later URL changes use the active position.
+    var initialPositionSeconds: Double? = nil
+    /// Reports position and optional finite duration while playing, on pause, exit and end.
+    var onProgress: ((Double, Double?) -> Void)? = nil
+    /// Called synchronously after the final disappearance progress report.
+    var onStopped: (() -> Void)? = nil
 
     @State private var player: AVPlayer?
     @State private var status: PlaybackStatus = .loading
     @State private var retryCount = 0
     @State private var pendingResume: ResumePoint?
     @State private var lastRequest: PlaybackRequest?
+    @State private var hasPlayed = false
+    @State private var didReportPlaybackStarted = false
+    @State private var activeSeek: UUID?
+    @State private var endBaseline: Double = 0
+    @State private var playbackEvidence = PlaybackEvidence()
+    @State private var playbackObservation: NSKeyValueObservation?
 
     private struct ResumePoint {
         let time: CMTime
         let shouldPlay: Bool
+        var isInitial = false
     }
 
     private enum PlaybackStatus: Equatable {
@@ -78,14 +99,38 @@ struct TomatoVideoPlayer: View {
             await loadAndMonitor()
         }
         .onDisappear {
+            if let player { reportProgress(from: player) }
+            onStopped?()
+            activeSeek = nil
+            player?.currentItem?.cancelPendingSeeks()
+            playbackObservation?.invalidate()
+            playbackObservation = nil
             player?.pause()
             player = nil
             pendingResume = nil
             lastRequest = nil
+            hasPlayed = false
+            didReportPlaybackStarted = false
         }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { notification in
-            guard let item = notification.object as? AVPlayerItem, item === player?.currentItem else { return }
+            guard let item = notification.object as? AVPlayerItem, item === player?.currentItem,
+                  item.status == .readyToPlay, status != .failed, pendingResume == nil, activeSeek == nil,
+                  let time = player?.currentTime().seconds, time.isFinite,
+                  time > endBaseline, playbackEvidence.wasPlaying() || player?.timeControlStatus == .playing else { return }
+            hasPlayed = true
+            if !didReportPlaybackStarted {
+                didReportPlaybackStarted = true
+                onPlaybackStarted?()
+            }
+            if let player { reportProgress(from: player) }
             onEnd?()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemTimeJumped)) { notification in
+            guard let item = notification.object as? AVPlayerItem, item === player?.currentItem,
+                  activeSeek == nil, let player else { return }
+            let time = player.currentTime().seconds
+            if time.isFinite, time >= 0 { endBaseline = min(endBaseline, time) }
+            if player.timeControlStatus != .playing { playbackEvidence.clear() }
         }
     }
 
@@ -94,6 +139,20 @@ struct TomatoVideoPlayer: View {
         guard !Task.isCancelled else { return }
         let request = PlaybackRequest(url: url, retryCount: retryCount)
         let isRetry = lastRequest?.url == url && lastRequest?.retryCount != retryCount
+        if let player { reportProgress(from: player) }
+        activeSeek = nil
+        player?.currentItem?.cancelPendingSeeks()
+        playbackObservation?.invalidate()
+        playbackObservation = nil
+        hasPlayed = false
+        didReportPlaybackStarted = false
+        playbackEvidence = PlaybackEvidence()
+        endBaseline = 0
+        if lastRequest == nil, let initialPositionSeconds,
+           initialPositionSeconds.isFinite, initialPositionSeconds > 0 {
+            pendingResume = ResumePoint(time: CMTime(seconds: initialPositionSeconds, preferredTimescale: 600),
+                                        shouldPlay: autoplay, isInitial: true)
+        }
         if preservesPositionOnURLChange, pendingResume == nil, let player,
            player.currentItem?.status == .readyToPlay {
             pendingResume = ResumePoint(time: player.currentTime(),
@@ -115,32 +174,73 @@ struct TomatoVideoPlayer: View {
         let item = AVPlayerItem(url: source)
         let currentPlayer = AVPlayer(playerItem: item)
         player = currentPlayer
+        let evidence = playbackEvidence
+        playbackObservation = currentPlayer.observe(\.timeControlStatus, options: [.initial, .new]) { observed, _ in
+            guard observed.timeControlStatus == .playing else { return }
+            evidence.markPlaying()
+        }
         if pendingResume == nil, autoplay { currentPlayer.play() }
 
         var loadingSince: TimeInterval? = ProcessInfo.processInfo.systemUptime
         var lastReadyPoint: ResumePoint?
-        var reportedPlayback = false
+        var lastReportedAt = ProcessInfo.processInfo.systemUptime
+        var wasPlaying = false
+        var lastProgress: (Double, Double?)?
+        var lastReportedTime: Double?
         while !Task.isCancelled, player === currentPlayer {
+            if status == .failed { break }
             if item.status == .failed || currentPlayer.status == .failed {
                 if preservesPositionOnURLChange, pendingResume == nil { pendingResume = lastReadyPoint }
+                if hasPlayed, let lastProgress { onProgress?(lastProgress.0, lastProgress.1) }
                 currentPlayer.pause()
                 status = .failed
                 break
             }
 
-            if item.status == .readyToPlay, let resume = pendingResume {
-                if resume.time.seconds.isFinite && resume.time.seconds > 0 {
-                    await currentPlayer.seek(to: resume.time, toleranceBefore: .zero, toleranceAfter: .zero)
+            if item.status == .readyToPlay, let resume = pendingResume, activeSeek == nil {
+                guard resume.time.seconds.isFinite, resume.time.seconds >= 0 else {
+                    currentPlayer.pause()
+                    status = .failed
+                    break
                 }
-                guard !Task.isCancelled, player === currentPlayer else { return }
-                pendingResume = nil
-                if resume.shouldPlay { currentPlayer.play() }
+                let duration = item.duration.seconds
+                let hasDuration = duration.isFinite && duration > 0
+                // A replacement stream can be shorter than the previous one. Seeking to
+                // its end leaves no forward playback to establish a valid end event.
+                let completed = hasDuration && (resume.isInitial
+                    ? resume.time.seconds >= max(duration - 0.5, 0)
+                    : resume.time.seconds >= duration)
+                let seconds = completed ? 0 : (hasDuration ? min(resume.time.seconds, duration) : resume.time.seconds)
+                endBaseline = seconds
+                let seekID = UUID()
+                activeSeek = seekID
+                currentPlayer.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { finished in
+                    Task { @MainActor in
+                        guard player === currentPlayer, activeSeek == seekID else { return }
+                        activeSeek = nil
+                        guard finished else { currentPlayer.pause(); status = .failed; return }
+                        pendingResume = nil
+                        if resume.shouldPlay { currentPlayer.play() }
+                    }
+                }
             }
-            if item.status == .readyToPlay, currentPlayer.timeControlStatus != .waitingToPlayAtSpecifiedRate {
-                if !reportedPlayback, currentPlayer.rate > 0, currentPlayer.currentTime().seconds > 0 {
-                    reportedPlayback = true
+            if item.status == .readyToPlay, pendingResume == nil, currentPlayer.timeControlStatus != .waitingToPlayAtSpecifiedRate {
+                if !didReportPlaybackStarted, currentPlayer.rate > 0, currentPlayer.currentTime().seconds > 0 {
+                    didReportPlaybackStarted = true
+                    hasPlayed = true
                     onPlaybackStarted?()
                 }
+                let playing = currentPlayer.timeControlStatus == .playing
+                let now = ProcessInfo.processInfo.systemUptime
+                let point = progressSnapshot(from: currentPlayer)
+                if let point { lastProgress = point }
+                let changedWhilePaused = !playing && point.map { abs($0.0 - (lastReportedTime ?? $0.0)) >= 0.25 } == true
+                if (wasPlaying && !playing) || (now - lastReportedAt >= 5 && (playing || changedWhilePaused)) {
+                    reportProgress(from: currentPlayer)
+                    lastReportedTime = point?.0
+                    lastReportedAt = now
+                }
+                wasPlaying = playing
                 if preservesPositionOnURLChange {
                     lastReadyPoint = ResumePoint(time: currentPlayer.currentTime(),
                                                  shouldPlay: currentPlayer.timeControlStatus != .paused)
@@ -151,6 +251,9 @@ struct TomatoVideoPlayer: View {
                 let now = ProcessInfo.processInfo.systemUptime
                 if let loadingSince, now - loadingSince >= 30 {
                     if preservesPositionOnURLChange, pendingResume == nil { pendingResume = lastReadyPoint }
+                    if hasPlayed, let lastProgress { onProgress?(lastProgress.0, lastProgress.1) }
+                    activeSeek = nil
+                    item.cancelPendingSeeks()
                     currentPlayer.pause()
                     status = .failed
                     break
@@ -166,5 +269,22 @@ struct TomatoVideoPlayer: View {
             }
         }
 
+    }
+
+    @MainActor
+    private func reportProgress(from currentPlayer: AVPlayer) {
+        guard hasPlayed, pendingResume == nil, let point = progressSnapshot(from: currentPlayer) else { return }
+        onProgress?(point.0, point.1)
+    }
+
+    @MainActor
+    private func progressSnapshot(from currentPlayer: AVPlayer) -> (Double, Double?)? {
+        guard player === currentPlayer,
+              let item = currentPlayer.currentItem, item.status == .readyToPlay else { return nil }
+        let time = currentPlayer.currentTime().seconds
+        guard time.isFinite, time >= 0 else { return nil }
+        let rawDuration = item.duration.seconds
+        let duration: Double? = rawDuration.isFinite && rawDuration > 0 ? rawDuration : nil
+        return (duration.map { min(time, $0) } ?? time, duration)
     }
 }
