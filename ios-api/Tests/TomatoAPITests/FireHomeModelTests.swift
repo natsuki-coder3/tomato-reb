@@ -2,6 +2,15 @@ import XCTest
 @testable import TomatoAPI
 
 final class FireHomeModelTests: XCTestCase {
+    func testRepeatedSectionsPreserveValidCardsInSourceOrder() throws {
+        let json = #"{"carousels":[{"key":"top-10","items":[]},{"key":"most-liked","items":[{"id":"other","titles":{}}]},{"key":"top-10","items":[{"id":"first","titles":{}},{"id":""}]},{"key":"top-10","items":[{"id":"second","titles":{}}]}]}"#
+        let result = try JSONDecoder().decode(FireHomeData.self, from: Data(json.utf8))
+        XCTAssertEqual(result.items(forKey: "top-10").map(\.id), ["first", "second"])
+        XCTAssertEqual(result.items(forKey: "most-liked").map(\.id), ["other"])
+        XCTAssertTrue(result.items(forKey: "missing").isEmpty)
+        XCTAssertTrue(result.hasIncompleteContent)
+    }
+
     func testSectionTypeAndMalformedItemsDoNotDiscardOtherSections() throws {
         let json = """
         {"carousels":[

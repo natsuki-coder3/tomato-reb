@@ -116,8 +116,9 @@ struct FireHome: View {
                         }
                         homeSection(home, key: "new-episodes", title: "Lançamentos recentes", episodes: true)
                         homeSection(home, key: "most-liked", title: "Populares", episodes: false)
+                        homeSection(home, key: "top-10", title: "Top 10", episodes: false)
                         homeSection(home, key: "new-animes", title: "Novidades", episodes: false)
-                        if !home.hasIncompleteContent && home.carousels.allSatisfy({ !["new-episodes", "most-liked", "new-animes"].contains($0.key) || $0.items.isEmpty }) {
+                        if !home.hasIncompleteContent && home.carousels.allSatisfy({ !["new-episodes", "most-liked", "top-10", "new-animes"].contains($0.key) || $0.items.isEmpty }) {
                             Text("Nenhuma seção disponível no momento.").foregroundStyle(.secondary)
                         }
                     } else if failed {
@@ -154,12 +155,13 @@ struct FireHome: View {
 
     @ViewBuilder
     private func homeSection(_ data: FireHomeData, key: String, title: String, episodes: Bool) -> some View {
-        if let section = data.carousels.first(where: { $0.key == key }), !section.items.isEmpty {
+        let items = data.items(forKey: key)
+        if !items.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(Array(section.items.enumerated()), id: \.offset) { _, item in
+                        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                             let anime = FireTitle(id: item.id, titles: item.titles, audio: item.audio,
                                                   poster_src: item.poster_src, poster_srcset: item.poster_srcset)
                             NavigationLink {
@@ -401,6 +403,7 @@ private struct FireLoad<Value: Decodable, Content: View>: View {
     @ViewBuilder let content: (Value) -> Content
     @State private var value: Value?
     @State private var error: String?
+    @State private var decodingDiagnostic: String?
     @State private var attempt = 0
 
     var body: some View {
@@ -409,7 +412,10 @@ private struct FireLoad<Value: Decodable, Content: View>: View {
             else if let error {
                 VStack {
                     Text(error)
-                    Button("Tentar novamente") { self.error = nil; attempt += 1 }
+                    if let decodingDiagnostic {
+                        Text(decodingDiagnostic).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Button("Tentar novamente") { self.error = nil; decodingDiagnostic = nil; attempt += 1 }
                 }.padding()
             } else { ProgressView("Carregando…") }
         }.task(id: attempt) {
@@ -419,7 +425,12 @@ private struct FireLoad<Value: Decodable, Content: View>: View {
                 try Task.checkCancellation()
                 value = result.data
             } catch {
-                if !Task.isCancelled { self.error = error.localizedDescription }
+                if !Task.isCancelled {
+                    if path.hasPrefix("anime/") || path.hasPrefix("episode/") {
+                        decodingDiagnostic = FireDecodingDiagnostic.summary(for: error)
+                    }
+                    self.error = error.localizedDescription
+                }
             }
         }
     }

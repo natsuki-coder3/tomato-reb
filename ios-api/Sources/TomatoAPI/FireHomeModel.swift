@@ -61,6 +61,11 @@ struct FireHomeData: Decodable {
     var hasIncompleteContent: Bool {
         hasInvalidSections || carousels.contains { $0.hasInvalidItems }
     }
+
+    /// Preserve all valid cards if the source repeats a carousel key.
+    func items(forKey key: String) -> [FireHomeItem] {
+        carousels.filter { $0.key == key }.flatMap(\.items)
+    }
 }
 
 private struct LossyHomeValue<T: Decodable>: Decodable {
