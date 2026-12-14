@@ -436,7 +436,9 @@ private struct FireLoad<Value: Decodable, Content: View>: View {
                 VStack {
                     Text(error)
                     if let decodingDiagnostic {
+                        // This diagnostic helps identify the failing field; it does not reproduce the reported regression.
                         Text(decodingDiagnostic).font(.caption).foregroundStyle(.secondary)
+                            .textSelection(.enabled)
                     }
                     Button("Tentar novamente") { self.error = nil; decodingDiagnostic = nil; attempt += 1 }
                 }.padding()

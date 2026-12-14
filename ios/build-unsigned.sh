@@ -5,13 +5,11 @@ cd "$(dirname "$0")"
 
 ipa=TomatoPersonal-unsigned.ipa
 build_root="$PWD/build"
-staging="$PWD/build/unsigned"
 case "$#:${1:-}" in
   0:) ;;
   1:--player-test)
     ipa=TomatoPlayerTest-unsigned.ipa
     build_root="$PWD/build/player-test"
-    staging="$build_root"
     set -- 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) PLAYER_TEST' \
       PRODUCT_BUNDLE_IDENTIFIER=local.tomato.personal.playertest \
       'INFOPLIST_KEY_CFBundleDisplayName=Tomato Player Test'
@@ -26,7 +24,15 @@ xcodebuild -project TomatoPersonal.xcodeproj -scheme TomatoPersonal \
 app="$build_root/DerivedData/Build/Products/Release-iphoneos/TomatoPersonal.app"
 test -d "$app"
 output="$PWD/build/unsigned"
-mkdir -p "$output" "$staging/Payload"
+mkdir -p "$output"
+# Stage and archive on the output filesystem so the final rename replaces the
+# previous IPA only after every packaging step succeeds.
+staging=$(mktemp -d "$output/.ipa-stage.XXXXXXXX")
+cleanup() { rm -rf -- "$staging"; }
+trap cleanup 0
+trap 'exit 1' HUP INT TERM
+mkdir -p "$staging/Payload"
 ditto "$app" "$staging/Payload/TomatoPersonal.app"
-ditto -c -k --keepParent "$staging/Payload" "$output/$ipa"
+ditto -c -k --keepParent "$staging/Payload" "$staging/$ipa"
+mv -f "$staging/$ipa" "$output/$ipa"
 printf 'Created ios/build/unsigned/%s. Signing is required.\n' "$ipa"
