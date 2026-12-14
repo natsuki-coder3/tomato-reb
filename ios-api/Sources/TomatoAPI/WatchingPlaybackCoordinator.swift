@@ -28,9 +28,11 @@ public final class WatchingPlaybackCoordinator {
         active[animeID] = Active(id: id, finish: finish)
     }
 
-    public func update(animeID: String, id: UUID, finish: @escaping () -> Void) {
-        guard active[animeID]?.id == id else { return }
+    @discardableResult
+    public func update(animeID: String, id: UUID, finish: @escaping () -> Void) -> Bool {
+        guard active[animeID]?.id == id else { return false }
         active[animeID]?.finish = finish
+        return true
     }
 
     public func unregister(animeID: String, id: UUID) {

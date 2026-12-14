@@ -27,7 +27,7 @@ struct TomatoVideoPlayer: View {
     /// Called synchronously after the final disappearance progress report.
     var onStopped: (() -> Void)? = nil
     /// Installs a synchronous flush-and-stop operation for session replacement.
-    var registerStop: ((@escaping () -> Void) -> Void)? = nil
+    var registerStop: ((@escaping () -> Void) -> Bool)? = nil
 
     @State private var player: AVPlayer?
     @State private var status: PlaybackStatus = .loading
@@ -101,10 +101,6 @@ struct TomatoVideoPlayer: View {
         .task(id: PlaybackRequest(url: url, retryCount: retryCount)) {
             await loadAndMonitor()
         }
-        .onAppear {
-            stopped = false
-            registerStop? { stopAndFlush() }
-        }
         .onDisappear { stopAndFlush() }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { notification in
             guard let item = notification.object as? AVPlayerItem, item === player?.currentItem,
@@ -131,6 +127,9 @@ struct TomatoVideoPlayer: View {
     @MainActor
     private func loadAndMonitor() async {
         guard !Task.isCancelled, !stopped else { return }
+        // Register before creating a player or awaiting a refreshed URL. A replaced
+        // session refuses registration, so a delayed task cannot start playback.
+        guard registerStop?({ stopAndFlush() }) ?? true else { return }
         let request = PlaybackRequest(url: url, retryCount: retryCount)
         let isRetry = lastRequest?.url == url && lastRequest?.retryCount != retryCount
         if let player { reportProgress(from: player) }

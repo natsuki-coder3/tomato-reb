@@ -20,11 +20,13 @@ final class WatchingPlaybackCoordinatorTests: XCTestCase {
             coordinator.finish(animeID: "a", id: firstID)
             coordinator.finish(animeID: "a", id: firstID)
             XCTAssertEqual(closeCount, 1)
+            XCTAssertFalse(coordinator.update(animeID: "a", id: firstID) { XCTFail("Closed player registered") })
             XCTAssertThrowsError(try store.save(session: first, anime: anime, episode: episode, positionSeconds: 1, durationSeconds: nil))
             let second = try store.beginSession(animeID: "a", episodeID: "e")
             let secondID = UUID()
             var secondClosed = false
             coordinator.register(animeID: "a", id: secondID) { secondClosed = true }
+            XCTAssertTrue(coordinator.update(animeID: "a", id: secondID) { secondClosed = true })
             coordinator.finish(animeID: "a", id: firstID)
             XCTAssertFalse(secondClosed)
             try store.save(session: second, anime: anime, episode: episode, positionSeconds: 2, durationSeconds: nil)
