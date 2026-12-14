@@ -93,7 +93,7 @@ private enum FireAPI {
 }
 
 private struct FireHomeEpisodeParent: Decodable {
-    let anime: FireTitle
+    let anime: FireHomeAnimeReference
     let streams: [FireStream]
 }
 
@@ -167,15 +167,18 @@ struct FireHome: View {
                             NavigationLink {
                                 if episodes {
                                     FireLoad(path: "episode/" + item.id) { (parent: FireHomeEpisodeParent) in
+                                        let parentAnime = FireTitle(id: parent.anime.id, titles: parent.anime.titles,
+                                                                    audio: parent.anime.audio, poster_src: parent.anime.poster_src,
+                                                                    poster_srcset: parent.anime.poster_srcset)
                                         FireLoad(path: "anime/" + parent.anime.id) { (series: FireSeries) in
                                             if let episode = series.episodes.first(where: { $0.id == item.id }) {
-                                                FirePlayerView(anime: parent.anime, episode: episode,
+                                                FirePlayerView(anime: parentAnime, episode: episode,
                                                                episodes: series.episodes,
                                                                playback: FirePlayback(streams: parent.streams))
                                             } else {
                                                 VStack(spacing: 12) {
                                                     Text("Este episódio não está disponível na série.")
-                                                    NavigationLink("Ver série") { FireSeriesView(anime: parent.anime) }
+                                                    NavigationLink("Ver série") { FireSeriesView(anime: parentAnime) }
                                                 }.padding()
                                             }
                                         }
@@ -201,6 +204,7 @@ struct FireHome: View {
                                 }
                                 .frame(width: 112, alignment: .topLeading)
                             }
+                            .id(item.id)
                             .buttonStyle(.plain)
                         }
                     }
@@ -399,17 +403,22 @@ private struct FireSeriesView: View {
 }
 
 private struct FireLoad<Value: Decodable, Content: View>: View {
+    private struct Request: Equatable {
+        let path: String
+        let attempt: Int
+    }
     let path: String
     @ViewBuilder let content: (Value) -> Content
     @State private var value: Value?
     @State private var error: String?
     @State private var decodingDiagnostic: String?
     @State private var attempt = 0
+    @State private var loadedPath: String?
 
     var body: some View {
         Group {
-            if let value { content(value) }
-            else if let error {
+            if loadedPath == path, let value { content(value) }
+            else if loadedPath == path, let error {
                 VStack {
                     Text(error)
                     if let decodingDiagnostic {
@@ -418,7 +427,13 @@ private struct FireLoad<Value: Decodable, Content: View>: View {
                     Button("Tentar novamente") { self.error = nil; decodingDiagnostic = nil; attempt += 1 }
                 }.padding()
             } else { ProgressView("Carregando…") }
-        }.task(id: attempt) {
+        }.task(id: Request(path: path, attempt: attempt)) {
+            if loadedPath != path {
+                value = nil
+                error = nil
+                decodingDiagnostic = nil
+                loadedPath = path
+            }
             guard value == nil else { return }
             do {
                 let result: FireData<Value> = try await FireAPI.get(path)

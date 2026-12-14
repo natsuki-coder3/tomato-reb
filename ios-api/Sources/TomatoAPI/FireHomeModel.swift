@@ -1,5 +1,34 @@
 import Foundation
 
+private func validHomeIdentifier(_ id: String) -> Bool {
+    !id.isEmpty && id != "." && id != ".." &&
+        id.rangeOfCharacter(from: .whitespacesAndNewlines) == nil && !id.contains("/")
+}
+
+/// The episode's parent anime uses the title fields only; unrelated extra fields are ignored.
+struct FireHomeAnimeReference: Decodable {
+    let id: String
+    let titles: [String: String]
+    let audio: String?
+    let poster_src: URL?
+    let poster_srcset: String?
+
+    private enum CodingKeys: String, CodingKey { case id, titles, audio, poster_src, poster_srcset }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let identifier = try container.decode(String.self, forKey: .id)
+        guard validHomeIdentifier(identifier) else {
+            throw DecodingError.dataCorruptedError(forKey: .id, in: container, debugDescription: "Invalid identifier")
+        }
+        id = identifier
+        titles = try container.decode([String: String].self, forKey: .titles)
+        audio = try container.decodeIfPresent(String.self, forKey: .audio)
+        poster_src = try container.decodeIfPresent(URL.self, forKey: .poster_src)
+        poster_srcset = try container.decodeIfPresent(String.self, forKey: .poster_srcset)
+    }
+}
+
 struct FireHomeItem: Decodable, Identifiable {
     let id: String
     let titles: [String: String]
@@ -13,8 +42,7 @@ struct FireHomeItem: Decodable, Identifiable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let identifier = try container.decode(String.self, forKey: .id)
-        guard !identifier.isEmpty, identifier.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
-              !identifier.contains("/") else {
+        guard validHomeIdentifier(identifier) else {
             throw DecodingError.dataCorruptedError(forKey: .id, in: container, debugDescription: "Invalid identifier")
         }
         id = identifier
