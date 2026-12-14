@@ -92,6 +92,122 @@ private enum FireAPI {
     }
 }
 
+private struct FireHomeEpisodeParent: Decodable {
+    let anime: FireTitle
+    let streams: [FireStream]
+}
+
+struct FireHome: View {
+    @State private var home: FireHomeData?
+    @State private var failed = false
+    @State private var loading = true
+    @State private var attempt = 0
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    if let home {
+                        if failed || home.hasIncompleteContent {
+                            Text(failed ? "Não foi possível atualizar o início." : "Alguns itens não puderam ser carregados.")
+                                .foregroundStyle(.secondary)
+                            Button("Tentar novamente") { attempt += 1 }
+                                .disabled(loading)
+                        }
+                        homeSection(home, key: "new-episodes", title: "Lançamentos recentes", episodes: true)
+                        homeSection(home, key: "most-liked", title: "Populares", episodes: false)
+                        homeSection(home, key: "new-animes", title: "Novidades", episodes: false)
+                        if !home.hasIncompleteContent && home.carousels.allSatisfy({ !["new-episodes", "most-liked", "new-animes"].contains($0.key) || $0.items.isEmpty }) {
+                            Text("Nenhuma seção disponível no momento.").foregroundStyle(.secondary)
+                        }
+                    } else if failed {
+                        Text("Não foi possível carregar o início.").foregroundStyle(.secondary)
+                        Button("Tentar novamente") { failed = false; attempt += 1 }
+                    } else {
+                        ProgressView("Carregando animes…").frame(maxWidth: .infinity).padding(.vertical, 32)
+                    }
+                    NavigationLink("Ver catálogo completo") {
+                        FireResults(search: FireSearchQuery(text: "", genre: nil))
+                            .navigationTitle("Catálogo")
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .padding(.vertical, 16)
+                .padding(.horizontal, 16)
+            }
+            .background(Color(red: 16 / 255, green: 16 / 255, blue: 16 / 255))
+            .navigationTitle("Início")
+            .task(id: attempt) {
+                loading = true
+                defer { if !Task.isCancelled { loading = false } }
+                do {
+                    let response: FireData<FireHomeData> = try await FireAPI.get("home")
+                    try Task.checkCancellation()
+                    home = response.data
+                    failed = false
+                } catch {
+                    if !Task.isCancelled { failed = true }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func homeSection(_ data: FireHomeData, key: String, title: String, episodes: Bool) -> some View {
+        if let section = data.carousels.first(where: { $0.key == key }), !section.items.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(Array(section.items.enumerated()), id: \.offset) { _, item in
+                            let anime = FireTitle(id: item.id, titles: item.titles, audio: item.audio,
+                                                  poster_src: item.poster_src, poster_srcset: item.poster_srcset)
+                            NavigationLink {
+                                if episodes {
+                                    FireLoad(path: "episode/" + item.id) { (parent: FireHomeEpisodeParent) in
+                                        FireLoad(path: "anime/" + parent.anime.id) { (series: FireSeries) in
+                                            if let episode = series.episodes.first(where: { $0.id == item.id }) {
+                                                FirePlayerView(anime: parent.anime, episode: episode,
+                                                               episodes: series.episodes,
+                                                               playback: FirePlayback(streams: parent.streams))
+                                            } else {
+                                                VStack(spacing: 12) {
+                                                    Text("Este episódio não está disponível na série.")
+                                                    NavigationLink("Ver série") { FireSeriesView(anime: parent.anime) }
+                                                }.padding()
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    FireSeriesView(anime: anime)
+                                }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    AsyncImage(url: anime.thumbnailURL) { image in
+                                        image.resizable().scaledToFill()
+                                    } placeholder: {
+                                        Color(red: 27 / 255, green: 27 / 255, blue: 27 / 255)
+                                            .overlay(Image(systemName: "film").foregroundStyle(.secondary))
+                                    }
+                                    .frame(width: 112, height: 160)
+                                    .clipped().clipShape(RoundedRectangle(cornerRadius: 8))
+                                    Text(anime.name).font(.subheadline.weight(.semibold)).lineLimit(2)
+                                        .foregroundStyle(.primary)
+                                    if episodes, let number = item.number {
+                                        Text("Episódio \(number.formatted())").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                .frame(width: 112, alignment: .topLeading)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 struct AnimeFireCatalog: View {
     var title = "Início"
     @State private var query = ""

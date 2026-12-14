@@ -13,7 +13,7 @@ struct AppShell: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            AnimeFireCatalog()
+            FireHome()
             .tabItem { Label("Início", systemImage: "house") }
             .tag(AppTab.home)
 
