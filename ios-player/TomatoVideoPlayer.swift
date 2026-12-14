@@ -2,6 +2,43 @@ import SwiftUI
 import AVKit
 import Foundation
 
+private struct NativePicturePlayer: UIViewControllerRepresentable {
+    let player: AVPlayer
+    @Binding var pictureInPictureActive: Bool
+    var restore: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let controller = AVPlayerViewController()
+        controller.player = player
+        controller.showsPlaybackControls = true
+        controller.allowsPictureInPicturePlayback = true
+        controller.canStartPictureInPictureAutomaticallyFromInline = true
+        controller.videoGravity = .resizeAspect
+        controller.delegate = context.coordinator
+        return controller
+    }
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+        context.coordinator.parent = self
+        if controller.player !== player { controller.player = player }
+    }
+    final class Coordinator: NSObject, AVPlayerViewControllerDelegate {
+        var parent: NativePicturePlayer
+        init(_ parent: NativePicturePlayer) { self.parent = parent }
+        func playerViewControllerDidStartPictureInPicture(_ playerViewController: AVPlayerViewController) {
+            parent.pictureInPictureActive = true
+        }
+        func playerViewControllerDidStopPictureInPicture(_ playerViewController: AVPlayerViewController) {
+            parent.pictureInPictureActive = false
+        }
+        func playerViewController(_ playerViewController: AVPlayerViewController,
+                                  restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+            parent.restore()
+            completionHandler(true)
+        }
+    }
+}
+
 private final class PlaybackEvidence {
     private let lock = NSLock()
     private var playing = false
@@ -28,6 +65,8 @@ struct TomatoVideoPlayer: View {
     var onStopped: (() -> Void)? = nil
     /// Installs a synchronous flush-and-stop operation for session replacement.
     var registerStop: ((@escaping () -> Void) -> Bool)? = nil
+    var restoreFromPictureInPicture: (() -> Void)? = nil
+    var onPictureInPictureChange: ((Bool) -> Void)? = nil
 
     @State private var player: AVPlayer?
     @State private var status: PlaybackStatus = .loading
@@ -42,6 +81,8 @@ struct TomatoVideoPlayer: View {
     @State private var playbackObservation: NSKeyValueObservation?
     @State private var stopped = false
     @State private var loadGeneration = UUID()
+    @State private var pictureInPictureActive = false
+    @State private var viewDisappeared = false
 
     private struct ResumePoint {
         let time: CMTime
@@ -65,7 +106,9 @@ struct TomatoVideoPlayer: View {
                 Color.black
 
                 if let player {
-                    VideoPlayer(player: player)
+                    NativePicturePlayer(player: player, pictureInPictureActive: $pictureInPictureActive) {
+                        restoreFromPictureInPicture?()
+                    }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
 
@@ -96,7 +139,15 @@ struct TomatoVideoPlayer: View {
         .task(id: PlaybackRequest(url: url, retryCount: retryCount)) {
             await loadAndMonitor()
         }
-        .onDisappear { stopAndFlush() }
+        .onAppear { viewDisappeared = false }
+        .onDisappear {
+            viewDisappeared = true
+            if !pictureInPictureActive { stopAndFlush() }
+        }
+        .onChange(of: pictureInPictureActive) { active in
+            onPictureInPictureChange?(active)
+            if !active && viewDisappeared { stopAndFlush() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { notification in
             guard let item = notification.object as? AVPlayerItem, item === player?.currentItem,
                   item.status == .readyToPlay, status != .failed, pendingResume == nil, activeSeek == nil,
@@ -165,6 +216,8 @@ struct TomatoVideoPlayer: View {
         }
         guard !Task.isCancelled, !stopped, loadGeneration == generation, lastRequest == request else { return }
         let item = AVPlayerItem(url: source)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
         let currentPlayer = AVPlayer(playerItem: item)
         player = currentPlayer
         let evidence = playbackEvidence

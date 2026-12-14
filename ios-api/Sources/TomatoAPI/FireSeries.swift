@@ -11,4 +11,18 @@ struct FireEpisode: Codable, Identifiable {
 
 struct FireSeries: Decodable {
     let episodes: [FireEpisode]
+    let format: String?
+    let relations: Relations?
+
+    struct Relations: Decodable {
+        let items: [FireHomeAnimeReference]
+    }
+
+    private enum CodingKeys: String, CodingKey { case episodes, format, relations }
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        episodes = try container.decode([FireEpisode].self, forKey: .episodes)
+        format = try? container.decodeIfPresent(String.self, forKey: .format)
+        relations = try? container.decodeIfPresent(Relations.self, forKey: .relations)
+    }
 }

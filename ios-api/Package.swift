@@ -7,6 +7,6 @@ let package = Package(
     products: [.library(name: "TomatoAPI", targets: ["TomatoAPI"])],
     targets: [
         .target(name: "TomatoAPI"),
-        .testTarget(name: "TomatoAPITests", dependencies: ["TomatoAPI"])
+        .testTarget(name: "TomatoAPITests", dependencies: ["TomatoAPI"], resources: [.process("Fixtures")])
     ]
 )

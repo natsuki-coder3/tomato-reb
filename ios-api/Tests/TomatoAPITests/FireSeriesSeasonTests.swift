@@ -2,6 +2,26 @@ import XCTest
 @testable import TomatoAPI
 
 final class FireSeriesSeasonTests: XCTestCase {
+    func testCapturedTQQResponseContainsBothSeasons() throws {
+        struct Envelope: Decodable { let data: FireSeries }
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "tqq-series", withExtension: "json"))
+        let series = try JSONDecoder().decode(Envelope.self, from: Data(contentsOf: url)).data
+        let groups = Dictionary(grouping: series.episodes, by: \.season)
+        XCTAssertEqual(series.episodes.count, 24)
+        XCTAssertEqual(groups[1]?.count, 12)
+        XCTAssertEqual(groups[2]?.count, 12)
+    }
+
+    func testSpecialKeepsRelatedSeries() throws {
+        let data = Data("""
+        {"format":"movie","episodes":[{"id":"special","season":null,"number":1}],
+         "relations":{"items":[{"id":"series","titles":{"BR":"Série"}}]}}
+        """.utf8)
+        let series = try JSONDecoder().decode(FireSeries.self, from: data)
+        XCTAssertNil(series.episodes[0].season)
+        XCTAssertEqual(series.relations?.items.first?.id, "series")
+    }
+
     func testNullAndMissingSeasonsPreserveEpisodesAndKnownSeasons() throws {
         let data = Data("""
         {"episodes":[{"id":"a","season":1,"number":1},

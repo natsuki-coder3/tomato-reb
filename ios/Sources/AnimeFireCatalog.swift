@@ -301,6 +301,9 @@ private struct FireResults: View {
                                     .foregroundStyle(.primary)
                                     .lineLimit(2)
                                     .frame(maxWidth: .infinity, alignment: .leading)
+                                if let alternate = anime.titles["US"], alternate != anime.name {
+                                    Text(alternate).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                                }
                                 if let audio = anime.audio {
                                     Text(audio).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                                 }
@@ -363,6 +366,9 @@ private struct FireSeriesView: View {
         FireLoad(path: "anime/" + anime.id) { (series: FireSeries) in
             let groups = Dictionary(grouping: series.episodes, by: \.season)
             List {
+                if series.format == "movie" {
+                    Text("Filme ou especial · \(series.episodes.count) episódio(s)").foregroundStyle(.secondary)
+                }
                 if groups.isEmpty { Text("Nenhum episódio disponível.") }
                 ForEach(groups.keys.sorted { ($0 ?? Int.max) < ($1 ?? Int.max) }, id: \.self) { season in
                     NavigationLink(season.map { "Temporada \($0)" } ?? "Temporada não informada") {
@@ -379,6 +385,15 @@ private struct FireSeriesView: View {
                                 }
                             }
                         }.navigationTitle(season.map { "Temporada \($0)" } ?? "Temporada não informada")
+                    }
+                }
+                if let related = series.relations?.items, !related.isEmpty {
+                    Section("Títulos relacionados") {
+                        ForEach(related.filter { $0.id != anime.id }, id: \.id) { item in
+                            let title = FireTitle(id: item.id, titles: item.titles, audio: item.audio,
+                                                  poster_src: item.poster_src, poster_srcset: item.poster_srcset)
+                            NavigationLink(title.name) { FireSeriesView(anime: title) }
+                        }
                     }
                 }
             }
@@ -468,6 +483,8 @@ private struct FireTrackedVideo: View {
     let url: URL
     let audio: String
     let onEnd: () -> Void
+    let restoreFromPictureInPicture: () -> Void
+    @Binding var pictureInPictureActive: Bool
     @State private var context: Context?
     @State private var historyError = false
     @State private var ended = false
@@ -510,13 +527,15 @@ private struct FireTrackedVideo: View {
                             stop()
                             interrupted = true
                         }
-                    })
+                    }, restoreFromPictureInPicture: restoreFromPictureInPicture,
+                    onPictureInPictureChange: { pictureInPictureActive = $0 })
             } else {
                 ProgressView().onAppear { prepare() }
             }
             if historyError { Text("Não foi possível salvar o histórico de reprodução.").foregroundStyle(.white) }
         }
         .onDisappear {
+            guard !pictureInPictureActive else { return }
             if let context {
                 WatchingPlaybackCoordinator.shared.finish(animeID: context.anime.id, id: context.coordinatorID)
             }
@@ -564,6 +583,7 @@ private struct FirePlayerView: View {
     @State private var nextError: String?
     @State private var sessionID = UUID()
     @State private var reachedEnd = false
+    @State private var pictureInPictureActive = false
     @State private var showClose = true
     @State private var controlsRevision = 0
     @AppStorage("fullscreenPlayback") private var fullscreenPlayback = true
@@ -604,7 +624,8 @@ private struct FirePlayerView: View {
                             FireTrackedVideo(anime: anime, episode: episode, url: url, audio: audio, onEnd: {
                                 if nextEpisode == nil { reachedEnd = true }
                                 else { Task { await advance() } }
-                            })
+                            }, restoreFromPictureInPicture: { showingPlayer = true },
+                               pictureInPictureActive: $pictureInPictureActive)
                             .id(episode.id)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .ignoresSafeArea()
