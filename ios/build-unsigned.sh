@@ -4,12 +4,12 @@ set -eu
 cd "$(dirname "$0")"
 
 ipa=TomatoPersonal-unsigned.ipa
-build_root="$PWD/build"
+build_root=build
 case "$#:${1:-}" in
   0:) ;;
   1:--player-test)
     ipa=TomatoPlayerTest-unsigned.ipa
-    build_root="$PWD/build/player-test"
+    build_root=build/player-test
     set -- 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) PLAYER_TEST' \
       PRODUCT_BUNDLE_IDENTIFIER=local.tomato.personal.playertest \
       'INFOPLIST_KEY_CFBundleDisplayName=Tomato Player Test'
@@ -23,7 +23,7 @@ xcodebuild -project TomatoPersonal.xcodeproj -scheme TomatoPersonal \
   -derivedDataPath "$build_root/DerivedData" CODE_SIGNING_ALLOWED=NO "$@" build
 app="$build_root/DerivedData/Build/Products/Release-iphoneos/TomatoPersonal.app"
 test -d "$app"
-output="$PWD/build/unsigned"
+output=build/unsigned
 mkdir -p "$output"
 # Stage and archive on the output filesystem so the final rename replaces the
 # previous IPA only after every packaging step succeeds.
