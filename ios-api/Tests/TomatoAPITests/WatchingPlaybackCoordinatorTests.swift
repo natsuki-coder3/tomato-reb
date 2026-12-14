@@ -3,6 +3,35 @@ import XCTest
 @testable import TomatoAPI
 
 final class WatchingPlaybackCoordinatorTests: XCTestCase {
+    func testCloseBeforePlayerRegistersStopsOnlyItsOwnSession() async throws {
+        try await MainActor.run {
+            let defaults = UserDefaults(suiteName: "WatchingCoordinatorTests." + UUID().uuidString)!
+            let store = WatchingStore(defaults: defaults)
+            let coordinator = WatchingPlaybackCoordinator()
+            let anime = WatchedAnime(id: "a", titles: [:], audio: nil, poster_src: nil, poster_srcset: nil)
+            let episode = WatchedEpisode(id: "e", season: 1, number: 1, title: nil)
+            let first = try store.beginSession(animeID: "a", episodeID: "e")
+            let firstID = UUID()
+            var closeCount = 0
+            coordinator.register(animeID: "a", id: firstID) {
+                closeCount += 1
+                try? store.endSession(first)
+            }
+            coordinator.finish(animeID: "a", id: firstID)
+            coordinator.finish(animeID: "a", id: firstID)
+            XCTAssertEqual(closeCount, 1)
+            XCTAssertThrowsError(try store.save(session: first, anime: anime, episode: episode, positionSeconds: 1, durationSeconds: nil))
+            let second = try store.beginSession(animeID: "a", episodeID: "e")
+            let secondID = UUID()
+            var secondClosed = false
+            coordinator.register(animeID: "a", id: secondID) { secondClosed = true }
+            coordinator.finish(animeID: "a", id: firstID)
+            XCTAssertFalse(secondClosed)
+            try store.save(session: second, anime: anime, episode: episode, positionSeconds: 2, durationSeconds: nil)
+            XCTAssertEqual(try store.records().first?.positionSeconds, 2)
+        }
+    }
+
     func testReplacementFlushesBeforeNewSessionAndLateUnregisterIsHarmless() async throws {
         try await MainActor.run {
             let defaults = UserDefaults(suiteName: "WatchingCoordinatorTests." + UUID().uuidString)!

@@ -514,6 +514,9 @@ private struct FireTrackedVideo: View {
             if historyError { Text("Não foi possível salvar o histórico de reprodução.").foregroundStyle(.white) }
         }
         .onDisappear {
+            if let context {
+                WatchingPlaybackCoordinator.shared.finish(animeID: context.anime.id, id: context.coordinatorID)
+            }
             context = nil
             ended = false
             interrupted = false

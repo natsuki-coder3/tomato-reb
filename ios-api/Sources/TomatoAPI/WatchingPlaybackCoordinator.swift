@@ -18,6 +18,12 @@ public final class WatchingPlaybackCoordinator {
         previous.finish()
     }
 
+    /// Close only the matching player, so a late disappearance cannot stop its successor.
+    public func finish(animeID: String, id: UUID) {
+        guard active[animeID]?.id == id else { return }
+        finishPrevious(animeID: animeID)
+    }
+
     public func register(animeID: String, id: UUID, finish: @escaping () -> Void) {
         active[animeID] = Active(id: id, finish: finish)
     }
