@@ -41,6 +41,7 @@ struct TomatoVideoPlayer: View {
     @State private var playbackEvidence = PlaybackEvidence()
     @State private var playbackObservation: NSKeyValueObservation?
     @State private var stopped = false
+    @State private var loadGeneration = UUID()
 
     private struct ResumePoint {
         let time: CMTime
@@ -126,10 +127,15 @@ struct TomatoVideoPlayer: View {
 
     @MainActor
     private func loadAndMonitor() async {
-        guard !Task.isCancelled, !stopped else { return }
+        guard !Task.isCancelled else { return }
+        // A new task represents a new presentation or request. Older tasks are
+        // invalidated by their generation, even if the view is shown again.
+        stopped = false
         // Register before creating a player or awaiting a refreshed URL. A replaced
         // session refuses registration, so a delayed task cannot start playback.
-        guard registerStop?({ stopAndFlush() }) ?? true else { return }
+        guard registerStop?({ stopAndFlush() }) ?? true else { stopped = true; return }
+        let generation = UUID()
+        loadGeneration = generation
         let request = PlaybackRequest(url: url, retryCount: retryCount)
         let isRetry = lastRequest?.url == url && lastRequest?.retryCount != retryCount
         if let player { reportProgress(from: player) }
@@ -160,10 +166,10 @@ struct TomatoVideoPlayer: View {
             if isRetry, let refreshURL { source = try await refreshURL() }
             else { source = url }
         } catch {
-            if !Task.isCancelled, !stopped, lastRequest == request { status = .failed }
+            if !Task.isCancelled, !stopped, loadGeneration == generation, lastRequest == request { status = .failed }
             return
         }
-        guard !Task.isCancelled, !stopped, lastRequest == request else { return }
+        guard !Task.isCancelled, !stopped, loadGeneration == generation, lastRequest == request else { return }
         let item = AVPlayerItem(url: source)
         let currentPlayer = AVPlayer(playerItem: item)
         player = currentPlayer
@@ -180,7 +186,7 @@ struct TomatoVideoPlayer: View {
         var wasPlaying = false
         var lastProgress: (Double, Double?)?
         var lastReportedTime: Double?
-        while !Task.isCancelled, !stopped, player === currentPlayer {
+        while !Task.isCancelled, !stopped, loadGeneration == generation, player === currentPlayer {
             if status == .failed { break }
             if item.status == .failed || currentPlayer.status == .failed {
                 if preservesPositionOnURLChange, pendingResume == nil { pendingResume = lastReadyPoint }
@@ -268,6 +274,7 @@ struct TomatoVideoPlayer: View {
     private func stopAndFlush() {
         guard !stopped else { return }
         stopped = true
+        loadGeneration = UUID()
         if let player { reportProgress(from: player) }
         onStopped?()
         activeSeek = nil

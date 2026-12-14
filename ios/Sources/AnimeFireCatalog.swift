@@ -366,7 +366,11 @@ private struct FireResults: View {
 private struct FireSeriesView: View {
     let anime: FireTitle
     @AppStorage("favoriteAnime") private var favoriteData = Data()
-    private var favorites: [FireTitle] { (try? JSONDecoder().decode([FireTitle].self, from: favoriteData)) ?? [] }
+    @State private var favoriteWriteError = false
+    private var favorites: [WatchedAnime]? {
+        let _ = favoriteData
+        return try? FavoriteStore().records()
+    }
     var body: some View {
         FireLoad(path: "anime/" + anime.id) { (series: FireSeries) in
             let groups = Dictionary(grouping: series.episodes, by: \.season)
@@ -391,15 +395,23 @@ private struct FireSeriesView: View {
                 }
             }
         }.navigationTitle(anime.name).navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) {
+            if favorites == nil || favoriteWriteError {
+                Text("Não foi possível acessar os favoritos. Os dados existentes foram preservados.")
+                    .font(.caption).foregroundStyle(.secondary).padding()
+            }
+        }
         .toolbar {
             Button {
-                var saved = favorites
-                if saved.contains(where: { $0.id == anime.id }) { saved.removeAll { $0.id == anime.id } }
-                else { saved.append(anime) }
-                favoriteData = (try? JSONEncoder().encode(saved)) ?? favoriteData
+                do {
+                    try FavoriteStore().toggle(WatchedAnime(id: anime.id, titles: anime.titles, audio: anime.audio,
+                                                            poster_src: anime.poster_src, poster_srcset: anime.poster_srcset))
+                    favoriteWriteError = false
+                } catch { favoriteWriteError = true }
             } label: {
-                Image(systemName: favorites.contains(where: { $0.id == anime.id }) ? "heart.fill" : "heart")
-            }.accessibilityLabel(favorites.contains(where: { $0.id == anime.id }) ? "Remover dos favoritos" : "Adicionar aos favoritos")
+                Image(systemName: favorites?.contains(where: { $0.id == anime.id }) == true ? "heart.fill" : "heart")
+            }.disabled(favorites == nil)
+             .accessibilityLabel(favorites?.contains(where: { $0.id == anime.id }) == true ? "Remover dos favoritos" : "Adicionar aos favoritos")
         }
     }
 }
@@ -503,7 +515,8 @@ private struct FireTrackedVideo: View {
                         do { try WatchingStore().endSession(session) }
                         catch { historyError = true }
                     }, registerStop: { stop in
-                        WatchingPlaybackCoordinator.shared.update(animeID: context.anime.id, id: context.coordinatorID) {
+                        guard context.session != nil else { return true }
+                        return WatchingPlaybackCoordinator.shared.update(animeID: context.anime.id, id: context.coordinatorID) {
                             stop()
                             interrupted = true
                         }
@@ -721,11 +734,26 @@ struct AnimeFireFavorites: View {
     @AppStorage("favoriteAnime") private var favoriteData = Data()
 
     var body: some View {
-        let favorites = (try? JSONDecoder().decode([FireTitle].self, from: favoriteData)) ?? []
+        let _ = favoriteData
         List {
-            if favorites.isEmpty { Text("Seus animes favoritos aparecerão aqui.").foregroundStyle(.secondary) }
-            ForEach(favorites) { anime in
-                NavigationLink(anime.name) { FireSeriesView(anime: anime) }
+            switch Result(catching: { try FavoriteStore().records() }) {
+            case .success(let favorites):
+                if favorites.isEmpty { Text("Seus animes favoritos aparecerão aqui.").foregroundStyle(.secondary) }
+                ForEach(Array(favorites.enumerated()), id: \.offset) { _, favorite in
+                    let anime = FireTitle(id: favorite.id, titles: favorite.titles, audio: favorite.audio,
+                                          poster_src: favorite.poster_src, poster_srcset: favorite.poster_srcset)
+                    if FavoriteStore.canNavigate(id: anime.id) {
+                        NavigationLink(anime.name) { FireSeriesView(anime: anime) }
+                    } else {
+                        VStack(alignment: .leading) {
+                            Text(anime.name)
+                            Text("Identificador inválido; não é possível abrir este favorito.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            case .failure:
+                Text("Não foi possível ler os favoritos. Os dados existentes foram preservados.").foregroundStyle(.secondary)
             }
         }.navigationTitle("Favoritos")
     }
