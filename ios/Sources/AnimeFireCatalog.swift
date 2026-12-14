@@ -28,6 +28,11 @@ private struct FirePage: Decodable {
     let meta: Meta
 }
 
+private struct FireGenreCatalog: Decodable {
+    struct Meta: Decodable { let genres: [String]? }
+    let meta: Meta
+}
+
 private struct FireData<Value: Decodable>: Decodable { let data: Value }
 
 private struct FireEpisode: Codable, Identifiable {
@@ -71,12 +76,7 @@ private enum WatchingHistory {
 
 private enum FireAPI {
     static func get<Value: Decodable>(_ path: String, items: [URLQueryItem] = [], cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy) async throws -> Value {
-        var parts = URLComponents()
-        parts.scheme = "https"
-        parts.host = "api.animefire.one"
-        parts.path = "/" + path
-        if !items.isEmpty { parts.queryItems = items }
-        guard let url = parts.url else { throw URLError(.badURL) }
+        guard let url = FireRequestURL.make(path: path, items: items) else { throw URLError(.badURL) }
         let request = URLRequest(url: url, cachePolicy: cachePolicy, timeoutInterval: 30)
         let (bytes, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
@@ -95,19 +95,63 @@ private enum FireAPI {
 struct AnimeFireCatalog: View {
     var title = "Início"
     @State private var query = ""
+    @State private var selectedGenre: String?
+    @State private var genres: [String] = []
+    @State private var genreError = false
+    @State private var genreAttempt = 0
 
     var body: some View {
         NavigationStack {
-            FireResults(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
-                .id(query.trimmingCharacters(in: .whitespacesAndNewlines))
+            let search = FireSearchQuery(text: query.trimmingCharacters(in: .whitespacesAndNewlines), genre: selectedGenre)
+            VStack(spacing: 0) {
+                if title == "Busca" {
+                    HStack {
+                        if genres.isEmpty && !genreError {
+                            ProgressView("Carregando gêneros…")
+                        } else if genreError && genres.isEmpty {
+                            Text("Gêneros indisponíveis.").foregroundStyle(.secondary)
+                            Button("Tentar novamente") { genreError = false; genreAttempt += 1 }
+                        } else if !genres.isEmpty {
+                            Picker("Gênero", selection: $selectedGenre) {
+                                Text("Todos os gêneros").tag(Optional<String>.none)
+                                ForEach(genres, id: \.self) { genre in
+                                    Text(genre).tag(Optional(genre))
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .accessibilityLabel("Filtrar por gênero")
+                        }
+                        Spacer()
+                    }
+                    .font(.subheadline)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                }
+                FireResults(search: search)
+                    .id(search)
+            }
                 .navigationTitle(title)
                 .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Buscar anime")
+                .task(id: genreAttempt) {
+                    guard title == "Busca", genres.isEmpty else { return }
+                    do {
+                        let result: FireGenreCatalog = try await FireAPI.get("animes")
+                        try Task.checkCancellation()
+                        var seen = Set<String>()
+                        genres = (result.meta.genres ?? []).filter {
+                            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && seen.insert($0).inserted
+                        }
+                        genreError = genres.isEmpty
+                    } catch {
+                        if !Task.isCancelled { genreError = true }
+                    }
+                }
         }
     }
 }
 
 private struct FireResults: View {
-    let query: String
+    let search: FireSearchQuery
     @State private var page = 1
     @State private var titles: [FireTitle] = []
     @State private var meta: FirePage.Meta?
@@ -119,7 +163,7 @@ private struct FireResults: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(query.isEmpty ? "Animes" : "Resultados")
+                    Text(search.trimmedText.isEmpty ? "Animes" : "Resultados")
                         .font(.title2.bold())
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
@@ -172,20 +216,22 @@ private struct FireResults: View {
         .background(Color(red: 16 / 255, green: 16 / 255, blue: 16 / 255))
         .task(id: [page, attempt]) {
             guard meta?.current_page != page else { return }
+            let request = FireSearchRequest(search: search, page: page, attempt: attempt)
             do {
-                if !query.isEmpty && page == 1 { try await Task.sleep(nanoseconds: 300_000_000) }
-                let term = query.lowercased() == "tqq" ? "Quintessential" : query
-                var items: [URLQueryItem] = []
-                if !term.isEmpty { items.append(.init(name: "q", value: term)) }
-                if page > 1 { items.append(.init(name: "page", value: String(page))) }
-                let result: FirePage = try await FireAPI.get(term.isEmpty ? "animes" : "animes/pesquisar", items: items)
+                if !search.trimmedText.isEmpty && page == 1 { try await Task.sleep(nanoseconds: 300_000_000) }
+                let result: FirePage = try await FireAPI.get(search.path, items: search.items(page: request.page))
                 try Task.checkCancellation()
+                let current = FireSearchRequest(search: search, page: page, attempt: attempt)
+                guard request == current else { return }
+                guard request.accepts(current: current, responsePage: result.meta.current_page, lastPage: result.meta.last_page) else {
+                    throw URLError(.cannotParseResponse)
+                }
                 var ids = Set(titles.map(\.id))
                 titles += result.data.filter { ids.insert($0.id).inserted }
                 meta = result.meta
                 error = nil
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, request == FireSearchRequest(search: search, page: page, attempt: attempt) else { return }
                 self.error = error.localizedDescription
             }
             loading = false
