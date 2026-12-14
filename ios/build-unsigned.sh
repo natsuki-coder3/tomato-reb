@@ -34,5 +34,13 @@ trap 'exit 1' HUP INT TERM
 mkdir -p "$staging/Payload"
 ditto "$app" "$staging/Payload/TomatoPersonal.app"
 ditto -c -k --keepParent "$staging/Payload" "$staging/$ipa"
+if [ ! -f "$staging/$ipa" ] || [ ! -s "$staging/$ipa" ]; then
+  printf '%s\n' 'IPA packaging did not produce a nonempty regular file.' >&2
+  exit 1
+fi
+if [ -d "$output/$ipa" ]; then
+  printf '%s\n' 'The IPA destination is a directory.' >&2
+  exit 1
+fi
 mv -f "$staging/$ipa" "$output/$ipa"
 printf 'Created ios/build/unsigned/%s. Signing is required.\n' "$ipa"
