@@ -26,6 +26,8 @@ struct TomatoVideoPlayer: View {
     var onProgress: ((Double, Double?) -> Void)? = nil
     /// Called synchronously after the final disappearance progress report.
     var onStopped: (() -> Void)? = nil
+    /// Installs a synchronous flush-and-stop operation for session replacement.
+    var registerStop: ((@escaping () -> Void) -> Void)? = nil
 
     @State private var player: AVPlayer?
     @State private var status: PlaybackStatus = .loading
@@ -38,6 +40,7 @@ struct TomatoVideoPlayer: View {
     @State private var endBaseline: Double = 0
     @State private var playbackEvidence = PlaybackEvidence()
     @State private var playbackObservation: NSKeyValueObservation?
+    @State private var stopped = false
 
     private struct ResumePoint {
         let time: CMTime
@@ -98,20 +101,11 @@ struct TomatoVideoPlayer: View {
         .task(id: PlaybackRequest(url: url, retryCount: retryCount)) {
             await loadAndMonitor()
         }
-        .onDisappear {
-            if let player { reportProgress(from: player) }
-            onStopped?()
-            activeSeek = nil
-            player?.currentItem?.cancelPendingSeeks()
-            playbackObservation?.invalidate()
-            playbackObservation = nil
-            player?.pause()
-            player = nil
-            pendingResume = nil
-            lastRequest = nil
-            hasPlayed = false
-            didReportPlaybackStarted = false
+        .onAppear {
+            stopped = false
+            registerStop? { stopAndFlush() }
         }
+        .onDisappear { stopAndFlush() }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { notification in
             guard let item = notification.object as? AVPlayerItem, item === player?.currentItem,
                   item.status == .readyToPlay, status != .failed, pendingResume == nil, activeSeek == nil,
@@ -136,7 +130,7 @@ struct TomatoVideoPlayer: View {
 
     @MainActor
     private func loadAndMonitor() async {
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, !stopped else { return }
         let request = PlaybackRequest(url: url, retryCount: retryCount)
         let isRetry = lastRequest?.url == url && lastRequest?.retryCount != retryCount
         if let player { reportProgress(from: player) }
@@ -167,10 +161,10 @@ struct TomatoVideoPlayer: View {
             if isRetry, let refreshURL { source = try await refreshURL() }
             else { source = url }
         } catch {
-            if !Task.isCancelled, lastRequest == request { status = .failed }
+            if !Task.isCancelled, !stopped, lastRequest == request { status = .failed }
             return
         }
-        guard !Task.isCancelled, lastRequest == request else { return }
+        guard !Task.isCancelled, !stopped, lastRequest == request else { return }
         let item = AVPlayerItem(url: source)
         let currentPlayer = AVPlayer(playerItem: item)
         player = currentPlayer
@@ -187,7 +181,7 @@ struct TomatoVideoPlayer: View {
         var wasPlaying = false
         var lastProgress: (Double, Double?)?
         var lastReportedTime: Double?
-        while !Task.isCancelled, player === currentPlayer {
+        while !Task.isCancelled, !stopped, player === currentPlayer {
             if status == .failed { break }
             if item.status == .failed || currentPlayer.status == .failed {
                 if preservesPositionOnURLChange, pendingResume == nil { pendingResume = lastReadyPoint }
@@ -269,6 +263,24 @@ struct TomatoVideoPlayer: View {
             }
         }
 
+    }
+
+    @MainActor
+    private func stopAndFlush() {
+        guard !stopped else { return }
+        stopped = true
+        if let player { reportProgress(from: player) }
+        onStopped?()
+        activeSeek = nil
+        player?.currentItem?.cancelPendingSeeks()
+        playbackObservation?.invalidate()
+        playbackObservation = nil
+        player?.pause()
+        player = nil
+        pendingResume = nil
+        lastRequest = nil
+        hasPlayed = false
+        didReportPlaybackStarted = false
     }
 
     @MainActor

@@ -459,6 +459,7 @@ private struct FireTrackedVideo: View {
         let episode: WatchedEpisode
         let session: WatchingSession?
         let initialPosition: Double?
+        let coordinatorID: UUID
     }
     let anime: FireTitle
     let episode: FireEpisode
@@ -468,10 +469,13 @@ private struct FireTrackedVideo: View {
     @State private var context: Context?
     @State private var historyError = false
     @State private var ended = false
+    @State private var interrupted = false
 
     var body: some View {
         VStack {
-            if let context {
+            if interrupted {
+                Text("Esta reprodução foi substituída por outra sessão.").foregroundStyle(.white)
+            } else if let context {
                 TomatoVideoPlayer(url: url, title: episode.title ?? episode.label,
                     preservesPositionOnURLChange: true, refreshURL: {
                         let fresh: FireData<FirePlayback> = try await FireAPI.get(
@@ -494,14 +498,25 @@ private struct FireTrackedVideo: View {
                             // Removal or a newer session deliberately invalidates this callback.
                         } catch { historyError = true }
                     }, onStopped: {
+                        WatchingPlaybackCoordinator.shared.unregister(animeID: context.anime.id, id: context.coordinatorID)
                         guard let session = context.session else { return }
                         do { try WatchingStore().endSession(session) }
                         catch { historyError = true }
+                    }, registerStop: { stop in
+                        WatchingPlaybackCoordinator.shared.update(animeID: context.anime.id, id: context.coordinatorID) {
+                            stop()
+                            interrupted = true
+                        }
                     })
             } else {
                 ProgressView().onAppear { prepare() }
             }
             if historyError { Text("Não foi possível salvar o histórico de reprodução.").foregroundStyle(.white) }
+        }
+        .onDisappear {
+            context = nil
+            ended = false
+            interrupted = false
         }
     }
 
@@ -512,14 +527,22 @@ private struct FireTrackedVideo: View {
                                         poster_src: anime.poster_src, poster_srcset: anime.poster_srcset)
         let watchedEpisode = WatchedEpisode(id: episode.id, season: episode.season, number: episode.number, title: episode.title)
         let store = WatchingStore()
+        let coordinator = WatchingPlaybackCoordinator.shared
+        coordinator.finishPrevious(animeID: anime.id)
+        let coordinatorID = UUID()
         do {
             let record = try store.records().first { $0.anime.id == anime.id && $0.episode.id == episode.id }
             let session = try store.beginSession(animeID: anime.id, episodeID: episode.id)
             context = Context(anime: watchedAnime, episode: watchedEpisode, session: session,
-                              initialPosition: record?.positionSeconds)
+                              initialPosition: record?.positionSeconds, coordinatorID: coordinatorID)
+            coordinator.register(animeID: anime.id, id: coordinatorID) {
+                try? store.endSession(session)
+                interrupted = true
+            }
         } catch {
             historyError = true
-            context = Context(anime: watchedAnime, episode: watchedEpisode, session: nil, initialPosition: nil)
+            context = Context(anime: watchedAnime, episode: watchedEpisode, session: nil, initialPosition: nil,
+                              coordinatorID: coordinatorID)
         }
     }
 }
