@@ -1,0 +1,67 @@
+CONTINUIDADE — TOMATO PARA IOS
+=============================
+
+Este arquivo existe para retomar o projeto após uma troca ou reinício de
+contexto. O nome usa hífen porque o Windows não permite dois-pontos em nomes
+de arquivos.
+
+OBJETIVO E CONTEXTO
+Portar/reconstruir o Tomato para iOS a partir de tomato.apk e tomato.zip,
+presentes nesta pasta. Não existe código-fonte original disponível. O usuário
+trabalha no Windows e não tem Mac. O projeto é um esforço independente; não
+presuma acesso ao código dos criadores.
+
+REPOSITÓRIO E BUILD
+GitHub: https://github.com/natsuki-coder3/tomato-reb (público).
+O fluxo .github/workflows/ios-build.yml é iniciado manualmente e usa macOS
+no GitHub Actions. Ele testa ios-api, compila um IPA sem assinatura e confere
+metadados. O usuário usa AltStore Classic/AltServer para assinar e instalar.
+Não peça senhas, certificados ou códigos Apple pelo chat.
+Última prévia publicada: https://github.com/natsuki-coder3/tomato-reb/releases/tag/v0.2.0-preview
+O usuário já viu uma prévia anterior instalada no iPhone.
+
+ESTADO ATUAL
+- A prévia 0.2.0 exibe categorias reais obtidas da API; a instalação e a
+  apresentação dessa versão específica no iPhone ainda precisam ser testadas.
+- Busca, favoritos, lista de animes e player não estão integrados.
+- API padrão descoberta: https://prod-api.tomatoanimes.com. O APK pode ter
+  outro host configurado pelo próprio aplicativo.
+- GET /v2/content/categories, sem login, retornou 200 e 12 categorias.
+- GET /v2/animes/feed, em teste simples sem sessão e sem x-app, retornou 403
+  com mensagem 'authentication failed'. Isso não identifica o requisito que
+  falta; não assumir que a versão Android obtém a mesma resposta.
+- Um novo teste sem sessão com x-app 0.2.0, versão real da prévia iOS, também
+  retornou 403 e 'authentication failed'. A mensagem não explica se falta
+  sessão de conta, algum requisito de cliente ou outra condição.
+- O Android usa ponte nativa TomatoApi, TomatoApiService e sessão nativa;
+  a tela adiciona x-app. O funcionamento completo da sessão está em estudo.
+- A extração de AuthSessionManager feita por um agente teve seis erros do
+  JADX e não recuperou initialize. Há caminhos nativos de login, registro,
+  Google e estado SIGN_IN_REQUIRED; isso não comprova que o feed requeira
+  login. Conferir analysis/SESSAO-FEED.md quando o agente terminar.
+- O agente de catálogo descreveu as seções em analysis/MODELO-FEED.md; tipos
+  de histórico podem ser construídos localmente e não devem ser assumidos
+  como resposta do feed. Um parser conservador está sendo preparado.
+- Código Swift em ios/, cliente em ios-api/ e player inicial em ios-player/.
+  Resumo de etapas em PLANO-DO-PROJETO.txt.
+- Relatórios locais em analysis/ (diretório ignorado pelo Git): REDE.md,
+  CATALOGO.md, SESSAO.md, SESSAO-ETAPA1.md e FEED-403.md. Os nomes de arquivo
+  de análise em andamento aparecem em mensagens dos agentes.
+
+PRÓXIMOS PASSOS
+1. Terminar a investigação da sessão e da resposta do feed, distinguindo
+   código observado, testes realizados e hipóteses. Não expor credenciais,
+   nem contornar controles do serviço; usar apenas acesso apropriado.
+2. Se houver fluxo legítimo viável, adaptar cliente e interface de feed,
+   tratar carregamento, falha e listas vazias, e testar os modelos.
+3. Compilar e testar no GitHub Actions; examinar falhas e corrigir. Só criar
+   uma nova release se a compilação e a verificação do IPA passarem.
+4. Atualizar PLANO-DO-PROJETO.txt e este arquivo conforme as descobertas.
+5. Dizer claramente ao usuário o que funciona e o que ainda falta.
+
+INSTRUÇÕES DE TRABALHO
+Leia C:\Users\Migue\.codex\RTK.md: comandos shell devem usar rtk.
+O workspace gravável é C:\Users\Migue\Downloads\iOS tomato. O diretório
+.git requer comandos escalados neste ambiente; cuidado para não incluir o
+APK, a pasta analysis/ ou ferramentas e credenciais no repositório.
+O usuário pediu para usar agentes para dividir o trabalho.

@@ -1,0 +1,200 @@
+TOMATO REBORN — RETOMADA DA OPERATION STABILITY
+Atualizado em 13/12/2026, após o usuário pedir para parar e registrar o trabalho.
+
+IMPORTANTE: leia também o pedido completo do usuário na conversa, intitulado
+“Tomato Reborn — Operation Stability”. Ele exige agentes independentes de
+implementação, revisão e QA adversarial para cada tarefa, ciclos de correção e
+revisão, commits pequenos, auditoria global com novos agentes e resultados
+honestos. Não presumir que compilação significa funcionamento no iPhone.
+
+1. ONDE ESTÁ O TRABALHO
+
+Pasta original: C:\Users\Migue\Downloads\iOS tomato
+Ela permanece na branch main, commit dc2b6ba, com alterações e arquivos do
+usuário não commitados. NÃO faça reset, clean, stash ou substituição indiscriminada.
+Há um vídeo pessoal grande e outros arquivos pessoais que não devem entrar no Git.
+
+Checkpoint validado: analysis/checkpoint-operation-stability.zip
+Contém os arquivos modificados/não rastreados encontrados no status inicial,
+incluindo o vídeo pessoal, e o HEAD/status de referência. O ZIP foi testado sem
+erro. Não publicar nem enviar o checkpoint; ele contém arquivos pessoais.
+
+Checkout isolado de desenvolvimento: analysis/aot-build
+Branch: operation-stability
+Commits locais, em ordem:
+  e54e2f9 Document future offline design
+  e40d922 Add validated watching progress store
+  7e9d8f3 Add verified genre filters to search
+Base: 4ad2a2e, que gerou o IPA atualmente publicado.
+
+O checkout isolado também tem ALTERAÇÕES NÃO COMMITADAS que devem ser
+preservadas e revistas antes de qualquer operação:
+  ios-player/TomatoVideoPlayer.swift
+  ios/Sources/AnimeFireCatalog.swift
+  ios/Sources/AppShell.swift
+  docs/P1-HOME.md
+  docs/P2-PLAYER.md
+  ios-api/Sources/TomatoAPI/FireHomeModel.swift
+  ios-api/Tests/TomatoAPITests/FireHomeAdversarialTests.swift
+  ios-api/Tests/TomatoAPITests/FireHomeModelTests.swift
+Confirme o status novamente ao retomar. Não sobrescreva esses arquivos.
+
+Checkout temporário de QA: analysis/stability-qa
+Branch qa/stability-home; último commit local 2ac749d (teste isolado da Home).
+Esse commit foi concluído no momento em que o usuário disse “para”. NÃO foi
+enviado nem compilado no CI. As branches qa/stability-history e
+qa/stability-search foram enviadas para testes isolados. Não confundir esses
+commits de QA com a integração final.
+
+Release existente: https://github.com/natsuki-coder3/tomato-reb/releases/tag/v1.0.0
+O IPA publicado é o visual anterior, SHA-256
+2ddd707f2dd8fc883767e57de0004e1faccd8cd4e02a0ee91c77b7e925e5da95.
+Nenhuma mudança da Operation Stability foi publicada. Não atualizar release ou
+distribuir IPA de QA como produto pronto antes de satisfazer os critérios e a
+autorização pertinente.
+
+2. PRIORIDADE P0 — ERRO NOS DETALHES AINDA NÃO RESOLVIDO
+
+Usuário reportou: “The data couldn’t be read because it is missing.”
+Ainda NÃO foi identificada causa raiz e nenhuma correção de regressão deve ser
+declarada. Comparação de 3a2b045 com 4ad2a2e mostrou que os campos obrigatórios
+de FireSeries/FireEpisode e o JSONDecoder não mudaram. Decodable virou Codable,
+sem mudança demonstrada no contrato; validação recente de host geraria outro
+erro. Não substituir tudo por opcionais nem mascarar o erro.
+
+Consultas públicas anônimas conferiram campos de detalhes de 12 títulos,
+inclusive TQQ, e seis episódios das fixtures; os campos obrigatórios estavam
+presentes e a falha não foi reproduzida. URL de stream pode ser null e já é
+opcional. Fixtures: analysis/catalog-tqq-detail.json,
+analysis/animefire-one-title.json, catalog-first.json, catalog-next.json.
+Diagnósticos sem URLs de vídeo: analysis/operation_probe.py e
+analysis/episode_contract_probe.py. Rede no sandbox falha; acesso externo exige
+as permissões aplicáveis. Os scripts usam TLS verificado.
+
+Foi enviada pergunta ao usuário: qual título apresenta o erro e se ocorre ao
+abrir anime, temporada ou episódio. Não houve resposta antes da interrupção.
+Ao retomar, obtenha esse contexto, capture tipo de DecodingError e codingPath
+sem tokens/URLs pessoais, reproduza com resposta real anonimizada, implemente
+correção específica e testes de regressão, e cumpra o ciclo A/B/C. Se não for
+possível reproduzir, informe claramente; não invente causa ou dados.
+
+3. P3 — BUSCA E FILTROS
+
+Implementação e testes em 7e9d8f3: FireSearchQuery.swift, testes do autor e
+adversariais, alterações no catálogo e docs/P3-BUSCA.md. Gêneros são carregados
+de meta.genres da fonte, não inventados. `genre` funciona nas consultas
+observadas; teste de interseção mostrou Naruto sem filtro: 70 resultados, e
+Naruto + Romance: 26, todos contidos nos resultados textuais; teste inexistente
+retornou zero. Há paginação e acentos testados por amostra, não uma prova de
+todos os casos. A API pode retornar títulos sem o texto literal, portanto não
+assuma busca por substring exata.
+
+QA encontrou codificação de '+' e página retornada diferente da solicitada;
+foram corrigidos e revistos. O CI isolado passou, incluindo testes Swift e
+build: https://github.com/natsuki-coder3/tomato-reb/actions/runs/49183101260
+Também foram testados contratos puros de tentativa e identidade. O ciclo real
+SwiftUI com respostas fora de ordem, desconexão, navegação rápida e filtro deve
+ser validado em simulador/aparelho. Busca na Home só foi retirada pela P1 ainda
+NÃO commitada/validada; a Busca dedicada permanece.
+
+Diagnósticos: analysis/genre_contract_probe.py e
+analysis/genre_intersection_probe.py. A busca combinada foi conferida com e sem
+v=3 por amostras. Não alegar que todos os casos ou a interface foram testados.
+
+4. P1 — HOME EM ANDAMENTO
+
+Implementação não commitada na branch operation-stability, revisada estaticamente
+após correções, mas AINDA NÃO testada no CI. FireHome usa /home: seções reais
+new-episodes, most-liked e new-animes, catálogo completo acessível, sem campo
+de pesquisa na Home. `new-episodes` contém IDs de EPISÓDIO; o código resolve
+/episode/{id}, busca a série e abre o episódio correspondente. As demais
+seções contêm IDs de animes. A fonte confirmou esse formato; não tratar um ID de
+episódio como ID de anime.
+
+Revisão e QA encontraram IDs vazios/inválidos e dados malformados mascarados
+como vazio. O agente A corrigiu validação, preservação parcial, aviso e retry;
+QA acrescentou testes independentes. Nova revisão estática não identificou
+bloqueio comprovado. Ainda faltam testes Swift, verificação da navegação real,
+dados parciais, falhas de rede, troca rápida e memória. Consulte docs/P1-HOME.md.
+
+Commit 2ac749d em analysis/stability-qa é cópia temporária isolada de P1 para
+QA, sem as alterações novas do player. Ao parar, ainda NÃO havia sido enviada a
+branch qa/stability-home nem rodado CI. Confirme se essa cópia corresponde aos
+arquivos atuais antes de usá-la. Após CI e novas rodadas exigidas, integrar P1
+em commit separado apenas se critérios forem atendidos.
+
+5. P2 — PROGRESSO E CONTINUAR ASSISTINDO INCOMPLETOS
+
+O armazenamento foi implementado em e40d922, mas ainda NÃO integrado à Home,
+aba Assistindo ou player. WatchingStore usa a mesma chave legada watchingAnime,
+decodifica histórico antigo, valida dados, deduplica em memória e usa tokens de
+sessão para rejeitar callbacks antigos e impedir ressurreição após remoção.
+Testes do autor e adversariais foram revistos e passaram no CI isolado:
+https://github.com/natsuki-coder3/tomato-reb/actions/runs/49182467601
+Os arquivos testados correspondiam aos da branch de trabalho no momento.
+
+TomatoVideoPlayer.swift tem mudanças NÃO COMMITADAS: posição inicial, callbacks
+de progresso e parada, proteção de seeks e tratamento de eventos de fim.
+QA encontrou várias condições de corrida, retomada no fim, progresso após falha
+e eventos de vídeo curto; agente A alterou o código após cada revisão. A última
+versão usa evidência KVO com lock e callback onStopped após flush. Precisa de
+nova revisão e QA independentes após a última mudança, compilação e testes
+AVPlayer. A ordem real KVO/TimeJumped/DidPlayToEnd, seeks, vídeo curto,
+renovação de URL, timeout e navegação rápida NÃO foi testada no aparelho.
+Consulte docs/P2-PLAYER.md. Não declarar o player estável por análise estática.
+
+Integração ainda necessária:
+- Uma única fonte de verdade: WatchingStore e chave watchingAnime; retirar o
+  WatchingHistory antigo, sem perder entradas legadas nem sobrescrever dados
+  corrompidos. Home e Assistindo devem observar a mesma persistência e mostrar
+  erro quando histórico estiver ilegível.
+- Exibir capa, título, episódio, barra quando duração conhecida e retomada no
+  ponto salvo. Home oculta seção se vazia; Assistindo mostra histórico completo.
+- Criar contexto IMUTÁVEL por player contendo anime, episódio, WatchingSession
+  e posição inicial. Nunca capturar @State de episódio mutável em callback do
+  player anterior. Iniciar sessão antes de reproduzir; flush síncrono antes de
+  endSession no onStopped; no avanço, salvar anterior antes de nova sessão.
+- Após exclusão, token antigo não pode recriar registro; cuidar de fechar e
+  reabrir rápido, seek para trás, conteúdo de duração desconhecida, progresso
+  final, mudança de áudio/URL, falhas e histórico legado. Não gravar zero por
+  uma mídia que nunca tocou. Exibir erros sem bloquear indevidamente playback.
+- Implementar testes de integração significativos e repetir implementação,
+  revisão independente, QA adversarial, correção e repetição. Executar em CI;
+  AVPlayer e UI exigem simulador/iPhone. Usuário quer compatibilidade iPhone 11.
+
+6. P4 E OFFLINE
+
+Preservar Liquid Glass existente, desempenho, identidade Tomato e controles
+nativos; não alterar lógica de negócio apenas por estética. Não houve teste
+visual em iPhone nem comprovação de memória. A Home parcial usa cores originais
+extraídas do APK, mas a fidelidade visual precisa ser comparada no aparelho.
+
+Plano de offline (não implementação): docs/PLANO-OFFLINE.md, commit e54e2f9.
+Revisão independente e QA de projeto cobriram 304 sem cópia, limpeza em voo,
+gravação atômica/quota, ressurreição de progresso e imagens de dimensões
+extremas. Não existe modo offline completo e não se deve implementá-lo agora.
+
+7. AUDITORIA GLOBAL E ENTREGA PENDENTES
+
+Após finalizar cada tarefa com o protocolo obrigatório, usar NOVOS agentes
+independentes para auditoria global, não apenas arquivos modificados. Checar
+navegação, detalhes, busca, filtros, histórico, reprodução de conteúdo
+autorizado, falhas, memória, iOS/iPhone 11, assinatura e AltStore, workflow e
+integridade do IPA. Executar testes disponíveis e informar separadamente testes
+automatizados, simulador e aparelho. Não dizer que testes não executados
+passaram. Confirmar correlação IPA/commit, SHA-256 e ZIP; nunca publicar
+conteúdo ou credenciais pessoais.
+
+O usuário pediu expressamente commits pequenos e tarefas reversíveis, com
+relatório final contendo causa raiz, arquivos, commits, resultados de agentes,
+falhas, correções, validação, limitações, build e instruções para testar o IPA.
+Critérios de aceitação globais não foram cumpridos; esta operação está pausada.
+
+8. INSTRUÇÕES DO AMBIENTE
+
+Ler C:\Users\Migue\.codex\RTK.md; todos os comandos de shell devem ser
+prefixados por rtk (por exemplo, rtk proxy "C:\Program Files\Git\cmd\git.exe"
+status --short). Ambiente Windows; sem Swift/Xcode ou simulador disponível até
+então. CI GitHub macOS foi usado para testes isolados, não para validar o
+aplicativo no iPhone. Rede e credenciais podem exigir escalada conforme sandbox.
+Nunca expor tokens, URLs temporárias de streams nem dados pessoais nos logs.

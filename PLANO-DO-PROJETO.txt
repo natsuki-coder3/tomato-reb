@@ -21,11 +21,12 @@ melhor quais chamadas podem ser adaptadas e o que ainda depende do servidor.
 
 Andamento: identificamos como o aplicativo pede feed, busca e detalhes, e que
 essas chamadas passam por uma sessão nativa do Android. Encontramos o endereço
-padrão da API e testamos duas rotas sem login: categorias respondeu com 12
-categorias; o feed respondeu HTTP 403, recusando a chamada simples. O teste
-retornou a mensagem "authentication failed", mas não identifica qual requisito
-de autenticação falta. A compatibilidade da sessão com iOS ainda
-está sendo investigada. Não fizemos testes de login.
+padrão da API e testamos três rotas sem login. A consulta de categorias retornou
+12 categorias. As consultas de feed e busca receberam HTTP 403. A resposta do
+feed indicou falha de autenticação sem identificar o requisito. O código
+Android permite que o transporte faça pedidos sem token quando está no estado
+SIGNED_OUT. Falta verificar se o app original carrega o feed nesse estado e se
+o serviço oferece um fluxo compatível com iOS. Não fizemos testes de login.
 
 ETAPA 2 — CATÁLOGO E BUSCA
 Com a conexão compreendida, vamos tentar carregar os dados reais do catálogo,

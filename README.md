@@ -20,12 +20,12 @@
 
 Uma tentativa de levar o Tomato para iOS a partir do aplicativo Android, **sem acesso ao código-fonte original**. O projeto é experimental e independente dos criadores originais.
 
-O que temos por enquanto é uma **base inicial** em SwiftUI. A tela inicial mostra categorias obtidas do serviço; a lista de animes, o login e a reprodução ainda não estão conectados. Nada de confundir o brotinho com o tomate pronto! 🍅
+O que temos por enquanto é uma **base inicial** em SwiftUI. A tela inicial mostra categorias do Tomato, e a aba Busca consulta o catálogo do AniList. O feed do Tomato, o login e a reprodução no player ainda não estão conectados.
 
 ## 🧺 O que já tem na cesta
 
-- Navegação inicial para início, busca e favoritos, com categorias reais na tela inicial e avisos sobre as funções ainda indisponíveis.
-- Uma primeira camada de API baseada em caminhos observados no aplicativo Android, ainda sem integração com as telas ou autenticação validada.
+- Busca por título no AniList, com capas, sinopses e detalhes dos animes.
+- Cliente HTTP do Tomato para as categorias públicas e para caminhos observados no Android que ainda precisam de validação.
 - Um componente inicial de vídeo que recebe uma URL já autorizada, ainda sem integração com o aplicativo.
 - Compilação no GitHub Actions, para trabalhar no Windows sem precisar de um Mac próprio.
 

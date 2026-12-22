@@ -1,0 +1,422 @@
+import Foundation
+import SwiftUI
+
+private struct FireTitle: Codable, Identifiable {
+    let id: String
+    let titles: [String: String]
+    let audio: String?
+    let poster_src: URL?
+    let poster_srcset: String?
+    var name: String { titles["BR"] ?? titles["JP"] ?? titles["US"] ?? titles.values.sorted().first ?? id }
+
+    var thumbnailURL: URL? {
+        for candidate in poster_srcset?.split(separator: ",") ?? [] {
+            let parts = candidate.split(whereSeparator: { $0.isWhitespace })
+            if parts.count == 2, parts[1] == "185w",
+               let url = URL(string: String(parts[0])), url.scheme == "https" {
+                return url
+            }
+        }
+        guard let poster_src, poster_src.scheme?.lowercased() == "https", poster_src.host != nil else { return nil }
+        return poster_src
+    }
+}
+
+private struct FirePage: Decodable {
+    struct Meta: Decodable { let current_page, last_page, total: Int }
+    let data: [FireTitle]
+    let meta: Meta
+}
+
+private struct FireData<Value: Decodable>: Decodable { let data: Value }
+
+private struct FireEpisode: Codable, Identifiable {
+    let id: String
+    let season: Int
+    let number: Double
+    let title: String?
+    var label: String { "Episódio " + number.formatted() }
+}
+
+private struct FireSeries: Decodable {
+    let episodes: [FireEpisode]
+}
+
+private struct FireStream: Decodable {
+    let audio: String
+    let url: URL?
+    let is_offline: Bool
+}
+
+private struct FirePlayback: Decodable { let streams: [FireStream] }
+
+private struct WatchingEntry: Codable, Identifiable {
+    let anime: FireTitle
+    let episode: FireEpisode
+    let updatedAt: Date
+    var id: String { anime.id }
+}
+
+private enum WatchingHistory {
+    static let key = "watchingAnime"
+
+    static func save(anime: FireTitle, episode: FireEpisode) {
+        let defaults = UserDefaults.standard
+        var entries = (try? JSONDecoder().decode([WatchingEntry].self, from: defaults.data(forKey: key) ?? Data())) ?? []
+        entries.removeAll { $0.id == anime.id }
+        entries.insert(WatchingEntry(anime: anime, episode: episode, updatedAt: Date()), at: 0)
+        if let data = try? JSONEncoder().encode(entries) { defaults.set(data, forKey: key) }
+    }
+}
+
+private enum FireAPI {
+    static func get<Value: Decodable>(_ path: String, items: [URLQueryItem] = [], cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy) async throws -> Value {
+        var parts = URLComponents()
+        parts.scheme = "https"
+        parts.host = "api.animefire.one"
+        parts.path = "/" + path
+        if !items.isEmpty { parts.queryItems = items }
+        guard let url = parts.url else { throw URLError(.badURL) }
+        let request = URLRequest(url: url, cachePolicy: cachePolicy, timeoutInterval: 30)
+        let (bytes, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        guard http.url?.scheme?.lowercased() == "https", http.url?.host?.lowercased() == "api.animefire.one" else {
+            throw URLError(.badServerResponse)
+        }
+        guard http.statusCode == 200 else {
+            throw NSError(domain: "AnimeFire", code: http.statusCode, userInfo: [
+                NSLocalizedDescriptionKey: "O AnimeFire respondeu com HTTP \(http.statusCode)."
+            ])
+        }
+        return try JSONDecoder().decode(Value.self, from: bytes)
+    }
+}
+
+struct AnimeFireCatalog: View {
+    var title = "Início"
+    @State private var query = ""
+
+    var body: some View {
+        NavigationStack {
+            FireResults(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
+                .id(query.trimmingCharacters(in: .whitespacesAndNewlines))
+                .navigationTitle(title)
+                .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Buscar anime")
+        }
+    }
+}
+
+private struct FireResults: View {
+    let query: String
+    @State private var page = 1
+    @State private var titles: [FireTitle] = []
+    @State private var meta: FirePage.Meta?
+    @State private var loading = true
+    @State private var error: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(query.isEmpty ? "Animes" : "Resultados")
+                        .font(.title2.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    if let meta { Text("\(meta.total) títulos").font(.caption).foregroundStyle(.secondary) }
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 105), spacing: 12)], alignment: .leading, spacing: 20) {
+                    ForEach(titles) { anime in
+                        NavigationLink {
+                            FireSeriesView(anime: anime)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                AsyncImage(url: anime.thumbnailURL) { image in
+                                    image.resizable().scaledToFill()
+                                } placeholder: {
+                                    Color(red: 27 / 255, green: 27 / 255, blue: 27 / 255)
+                                        .overlay(Image(systemName: "film").foregroundStyle(.secondary))
+                                }
+                                .aspectRatio(0.7, contentMode: .fit)
+                                .clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                Text(anime.name)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(2)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                if let audio = anime.audio {
+                                    Text(audio).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                if loading { ProgressView("Buscando títulos…").frame(maxWidth: .infinity).padding() }
+                else if let error {
+                    Text(error).foregroundStyle(.secondary)
+                    Button("Tentar novamente") { loading = true; attempt += 1 }
+                } else if let meta, page < meta.last_page {
+                    Button("Carregar mais títulos") { loading = true; page += 1 }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity)
+                } else if titles.isEmpty {
+                    Text("Nenhum título encontrado.").foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+        .background(Color(red: 16 / 255, green: 16 / 255, blue: 16 / 255))
+        .task(id: [page, attempt]) {
+            guard meta?.current_page != page else { return }
+            do {
+                if !query.isEmpty && page == 1 { try await Task.sleep(nanoseconds: 300_000_000) }
+                let term = query.lowercased() == "tqq" ? "Quintessential" : query
+                var items: [URLQueryItem] = []
+                if !term.isEmpty { items.append(.init(name: "q", value: term)) }
+                if page > 1 { items.append(.init(name: "page", value: String(page))) }
+                let result: FirePage = try await FireAPI.get(term.isEmpty ? "animes" : "animes/pesquisar", items: items)
+                try Task.checkCancellation()
+                var ids = Set(titles.map(\.id))
+                titles += result.data.filter { ids.insert($0.id).inserted }
+                meta = result.meta
+                error = nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.error = error.localizedDescription
+            }
+            loading = false
+        }
+    }
+}
+
+private struct FireSeriesView: View {
+    let anime: FireTitle
+    @AppStorage("favoriteAnime") private var favoriteData = Data()
+    private var favorites: [FireTitle] { (try? JSONDecoder().decode([FireTitle].self, from: favoriteData)) ?? [] }
+    var body: some View {
+        FireLoad(path: "anime/" + anime.id) { (series: FireSeries) in
+            let groups = Dictionary(grouping: series.episodes, by: \.season)
+            List {
+                if groups.isEmpty { Text("Nenhum episódio disponível.") }
+                ForEach(groups.keys.sorted(), id: \.self) { season in
+                    NavigationLink("Temporada \(season)") {
+                        List((groups[season] ?? []).sorted { $0.number < $1.number }) { episode in
+                            NavigationLink {
+                                FireLoad(path: "episode/" + episode.id) { (playback: FirePlayback) in
+                                    FirePlayerView(anime: anime, episode: episode, episodes: series.episodes, playback: playback)
+                                }
+                                .navigationTitle("Assistir")
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    Text(episode.label).font(.headline)
+                                    if let title = episode.title { Text(title).font(.subheadline) }
+                                }
+                            }
+                        }.navigationTitle("Temporada \(season)")
+                    }
+                }
+            }
+        }.navigationTitle(anime.name).navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            Button {
+                var saved = favorites
+                if saved.contains(where: { $0.id == anime.id }) { saved.removeAll { $0.id == anime.id } }
+                else { saved.append(anime) }
+                favoriteData = (try? JSONEncoder().encode(saved)) ?? favoriteData
+            } label: {
+                Image(systemName: favorites.contains(where: { $0.id == anime.id }) ? "heart.fill" : "heart")
+            }.accessibilityLabel(favorites.contains(where: { $0.id == anime.id }) ? "Remover dos favoritos" : "Adicionar aos favoritos")
+        }
+    }
+}
+
+private struct FireLoad<Value: Decodable, Content: View>: View {
+    let path: String
+    @ViewBuilder let content: (Value) -> Content
+    @State private var value: Value?
+    @State private var error: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        Group {
+            if let value { content(value) }
+            else if let error {
+                VStack {
+                    Text(error)
+                    Button("Tentar novamente") { self.error = nil; attempt += 1 }
+                }.padding()
+            } else { ProgressView("Carregando…") }
+        }.task(id: attempt) {
+            guard value == nil else { return }
+            do {
+                let result: FireData<Value> = try await FireAPI.get(path)
+                try Task.checkCancellation()
+                value = result.data
+            } catch {
+                if !Task.isCancelled { self.error = error.localizedDescription }
+            }
+        }
+    }
+}
+
+private struct FirePlayerView: View {
+    let anime: FireTitle
+    let episodes: [FireEpisode]
+    @State private var episode: FireEpisode
+    @State private var playback: FirePlayback
+    @State private var selected = 0
+    @State private var showingPlayer = false
+    @State private var advancing = false
+    @State private var nextError: String?
+    @State private var sessionID = UUID()
+    @State private var reachedEnd = false
+    @AppStorage("fullscreenPlayback") private var fullscreenPlayback = true
+
+    init(anime: FireTitle, episode: FireEpisode, episodes: [FireEpisode], playback: FirePlayback) {
+        self.anime = anime
+        self.episodes = episodes
+        _episode = State(initialValue: episode)
+        _playback = State(initialValue: playback)
+    }
+
+    private var nextEpisode: FireEpisode? {
+        let ordered = episodes.sorted {
+            $0.season == $1.season ? $0.number < $1.number : $0.season < $1.season
+        }
+        guard let index = ordered.firstIndex(where: { $0.id == episode.id }), index + 1 < ordered.count else { return nil }
+        return ordered[index + 1]
+    }
+
+    var body: some View {
+        let streams = playback.streams.filter { !$0.is_offline && $0.url?.scheme == "https" }
+            .sorted { $0.audio == "dublado" && $1.audio != "dublado" }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Temporada \(episode.season) · \(episode.label)").font(.headline)
+                if streams.indices.contains(selected), let url = streams[selected].url {
+                    Picker("Áudio", selection: $selected) {
+                        ForEach(streams.indices, id: \.self) { i in
+                            Text(streams[i].audio.capitalized).tag(i)
+                        }
+                    }.pickerStyle(.segmented)
+                    let audio = streams[selected].audio
+                    Button("Assistir em tela cheia") { showingPlayer = true }
+                    .onAppear { if fullscreenPlayback { showingPlayer = true } }
+                    .fullScreenCover(isPresented: $showingPlayer) {
+                        NavigationStack {
+                            VStack {
+                            TomatoVideoPlayer(url: url, title: episode.title ?? episode.label,
+                                      preservesPositionOnURLChange: true, refreshURL: {
+                        let fresh: FireData<FirePlayback> = try await FireAPI.get(
+                            "episode/" + episode.id, cachePolicy: .reloadIgnoringLocalCacheData
+                        )
+                        guard let renewed = fresh.data.streams.first(where: {
+                            $0.audio == audio && !$0.is_offline && $0.url?.scheme == "https"
+                        })?.url else { throw URLError(.resourceUnavailable) }
+                        return renewed
+                    }, onEnd: {
+                        if nextEpisode == nil { reachedEnd = true }
+                        else { Task { await advance() } }
+                    }, onPlaybackStarted: {
+                        WatchingHistory.save(anime: anime, episode: episode)
+                    })
+                    .id(episode.id)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            if advancing { ProgressView("Carregando próximo episódio…").tint(.white) }
+                            if reachedEnd { Text("Você chegou ao último episódio disponível.").foregroundStyle(.white) }
+                            if let nextError {
+                                Text(nextError).foregroundStyle(.white)
+                                Button("Tentar próximo episódio novamente") { Task { await advance() } }
+                            }
+                            }
+                            .background(Color.black)
+                            .toolbar { ToolbarItem(placement: .navigationBarLeading) { Button("Fechar") { showingPlayer = false } } }
+                        }
+                    }
+                } else { Text("Este episódio está sem faixas disponíveis no AnimeFire.") }
+            }.padding()
+        }
+        .onChange(of: showingPlayer) { _ in
+            sessionID = UUID()
+            advancing = false
+            nextError = nil
+            reachedEnd = false
+        }
+    }
+
+    @MainActor
+    private func advance() async {
+        guard !advancing, let next = nextEpisode else { return }
+        advancing = true
+        let requestSession = sessionID
+        nextError = nil
+        let available = playback.streams.filter { !$0.is_offline && $0.url?.scheme == "https" }
+            .sorted { $0.audio == "dublado" && $1.audio != "dublado" }
+        let preferredAudio = available.indices.contains(selected) ? available[selected].audio : nil
+        defer { if sessionID == requestSession { advancing = false } }
+        do {
+            let result: FireData<FirePlayback> = try await FireAPI.get("episode/" + next.id, cachePolicy: .reloadIgnoringLocalCacheData)
+            guard showingPlayer, sessionID == requestSession else { return }
+            let nextStreams = result.data.streams.filter { !$0.is_offline && $0.url?.scheme == "https" }
+                .sorted { $0.audio == "dublado" && $1.audio != "dublado" }
+            guard !nextStreams.isEmpty else { throw URLError(.resourceUnavailable) }
+            selected = nextStreams.firstIndex(where: { $0.audio == preferredAudio }) ?? 0
+            playback = result.data
+            episode = next
+        } catch {
+            if showingPlayer, sessionID == requestSession { nextError = "Não foi possível carregar o próximo episódio." }
+        }
+    }
+}
+
+struct AnimeFireWatching: View {
+    @AppStorage("watchingAnime") private var historyData = Data()
+
+    var body: some View {
+        let entries = (try? JSONDecoder().decode([WatchingEntry].self, from: historyData)) ?? []
+        List {
+            if entries.isEmpty { Text("Os animes que você assistir aparecerão aqui.").foregroundStyle(.secondary) }
+            ForEach(entries) { entry in
+                NavigationLink {
+                    FireLoad(path: "anime/" + entry.anime.id) { (series: FireSeries) in
+                        if let episode = series.episodes.first(where: { $0.id == entry.episode.id }) {
+                            FireLoad(path: "episode/" + episode.id) { (playback: FirePlayback) in
+                                FirePlayerView(anime: entry.anime, episode: episode, episodes: series.episodes, playback: playback)
+                            }
+                        } else {
+                            Text("Este episódio não está mais disponível.")
+                        }
+                    }.navigationTitle(entry.anime.name).navigationBarTitleDisplayMode(.inline)
+                } label: {
+                    VStack(alignment: .leading) {
+                        Text(entry.anime.name).font(.headline)
+                        Text("Temporada \(entry.episode.season) · \(entry.episode.label)").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .onDelete { offsets in
+                var updated = entries
+                updated.remove(atOffsets: offsets)
+                if let data = try? JSONEncoder().encode(updated) { historyData = data }
+            }
+        }.navigationTitle("Assistindo")
+    }
+}
+
+struct AnimeFireFavorites: View {
+    @AppStorage("favoriteAnime") private var favoriteData = Data()
+
+    var body: some View {
+        let favorites = (try? JSONDecoder().decode([FireTitle].self, from: favoriteData)) ?? []
+        List {
+            if favorites.isEmpty { Text("Seus animes favoritos aparecerão aqui.").foregroundStyle(.secondary) }
+            ForEach(favorites) { anime in
+                NavigationLink(anime.name) { FireSeriesView(anime: anime) }
+            }
+        }.navigationTitle("Favoritos")
+    }
+}

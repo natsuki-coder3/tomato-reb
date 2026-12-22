@@ -1,0 +1,156 @@
+{
+  "data": {
+    "hero": {
+      "titles": {
+        "BR": "The Quintessential Quintuplets",
+        "JP": "Go-toubun no Hanayome"
+      }
+    },
+    "episodes": [
+      {
+        "id": "XGaxlcDufbX",
+        "title": "Cinco partes iguais de noiva",
+        "season": 1,
+        "number": 1
+      },
+      {
+        "id": "RVYnaCtU6qU",
+        "title": "Declaração no telhado",
+        "season": 1,
+        "number": 2
+      },
+      {
+        "id": "417t5Qf1Ix-",
+        "title": "Uma montanha de problemas",
+        "season": 1,
+        "number": 3
+      },
+      {
+        "id": "AMQUNLTXED6",
+        "title": "Hoje é dia de folga",
+        "season": 1,
+        "number": 4
+      },
+      {
+        "id": "vFGu32hQmyI",
+        "title": "Cinco quintos",
+        "season": 1,
+        "number": 5
+      },
+      {
+        "id": "TbZs7waUHIo",
+        "title": "O que foi construído",
+        "season": 1,
+        "number": 6
+      },
+      {
+        "id": "sbFbCoNLJMf",
+        "title": "Enganatarou Mentiroso",
+        "season": 1,
+        "number": 7
+      },
+      {
+        "id": "qes4sQ_mPmQ",
+        "title": "Fotos do começo",
+        "season": 1,
+        "number": 8
+      },
+      {
+        "id": "E6P-vd76Eh0",
+        "title": "Lenda do 1º dia do destino",
+        "season": 1,
+        "number": 9
+      },
+      {
+        "id": "uV2JPw3LCj4",
+        "title": "Lenda do 2º dia do destino",
+        "season": 1,
+        "number": 10
+      },
+      {
+        "id": "IikdrtcKwX_",
+        "title": "Lenda do 3º dia do destino",
+        "season": 1,
+        "number": 11
+      },
+      {
+        "id": "2vNGRvv6y3k",
+        "title": "Lenda do 2000º dia do destino",
+        "season": 1,
+        "number": 12
+      },
+      {
+        "id": "vm1T7YbUQvw",
+        "title": "Em Kyoto hoje com o pé na lama",
+        "season": 2,
+        "number": 1
+      },
+      {
+        "id": "L5MGN749Qbj",
+        "title": "Sete despedidas - Parte 1",
+        "season": 2,
+        "number": 2
+      },
+      {
+        "id": "ZIw40B1tBan",
+        "title": "Sete despedidas - Parte 2",
+        "season": 2,
+        "number": 3
+      },
+      {
+        "id": "AbVxNfk9VKb",
+        "title": "Sete despedidas - Parte 3",
+        "season": 2,
+        "number": 4
+      },
+      {
+        "id": "mjjoQGyhLuY",
+        "title": "Bom trabalho por hoje",
+        "season": 2,
+        "number": 5
+      },
+      {
+        "id": "KZxSOtpZD6T",
+        "title": "A última avaliação",
+        "season": 2,
+        "number": 6
+      },
+      {
+        "id": "0L2AusEB06g",
+        "title": "Começar a ofensiva",
+        "season": 2,
+        "number": 7
+      },
+      {
+        "id": "bg-j_Z6Foeb",
+        "title": "Ovos mexidos",
+        "season": 2,
+        "number": 8
+      },
+      {
+        "id": "4nZl6Zhw2mL",
+        "title": "Bem-vindas ao 3º Ano, Turma 1",
+        "season": 2,
+        "number": 9
+      },
+      {
+        "id": "ZTeh_K_B5aa",
+        "title": "Cinco grous devolvendo um favor",
+        "season": 2,
+        "number": 10
+      },
+      {
+        "id": "KmxICjU1wlZ",
+        "title": "Guerra das irmãs - Parte 1",
+        "season": 2,
+        "number": 11
+      },
+      {
+        "id": "BKag76kqqUT",
+        "title": "Guerra das irmãs - Parte 2",
+        "season": 2,
+        "number": 12
+      }
+    ]
+  }
+}

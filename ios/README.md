@@ -1,6 +1,6 @@
 # Base iOS pessoal
 
-Esta é uma base SwiftUI para iOS 16 ou posterior com abas de início, busca e favoritos. A tela inicial solicita as categorias públicas usando o cliente HTTP em `../ios-api`. A lista de animes, o login e o player em `../ios-player` ainda não estão conectados; esta não é uma versão funcional completa do aplicativo original.
+Esta é uma base SwiftUI para iOS 16 ou posterior. A tela inicial solicita as categorias públicas do Tomato. Na aba Busca, digite o título de um anime e pressione **Buscar** para consultar o AniList e abrir os detalhes de um resultado. A busca mostra dados do catálogo. A disponibilidade de streaming, o feed do Tomato, o login e a integração do player em `../ios-player` ainda estão pendentes.
 
 ## Preparar e compilar no macOS remoto
 

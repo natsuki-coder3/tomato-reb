@@ -3,7 +3,9 @@ import SwiftUI
 private enum AppTab: Hashable {
     case home
     case search
+    case watching
     case favorites
+    case account
 }
 
 struct AppShell: View {
@@ -11,25 +13,34 @@ struct AppShell: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            NavigationStack {
-                HomeScreen()
-            }
+            AnimeFireCatalog()
             .tabItem { Label("Início", systemImage: "house") }
             .tag(AppTab.home)
 
-            NavigationStack {
-                SearchScreen()
-            }
+            AnimeFireCatalog(title: "Busca")
             .tabItem { Label("Busca", systemImage: "magnifyingglass") }
             .tag(AppTab.search)
 
             NavigationStack {
-                FavoritesScreen()
+                AnimeFireWatching()
+            }
+            .tabItem { Label("Assistindo", systemImage: "play.rectangle") }
+            .tag(AppTab.watching)
+
+            NavigationStack {
+                AnimeFireFavorites()
             }
             .tabItem { Label("Favoritos", systemImage: "heart") }
             .tag(AppTab.favorites)
+
+            NavigationStack {
+                SettingsScreen()
+            }
+            .tabItem { Label("Ajustes", systemImage: "gearshape") }
+            .tag(AppTab.account)
         }
-        .tint(.red)
+        .tint(Color(red: 229 / 255, green: 57 / 255, blue: 53 / 255))
+        .preferredColorScheme(.dark)
     }
 }
 

@@ -1,0 +1,107 @@
+Pesquisa aprofundada: fontes não oficiais viáveis para o Tomato Reborn no iPhone
+Resumo executivo
+Considerando a exigência atual — não perder tempo com serviços oficiais, priorizar PT-BR, catálogo amplo, fluxo busca → anime → temporada → episódio → AVPlayer, sem Safari, sem iframe como destino final e sem depender de TV ao vivo — a fonte mais interessante que encontrei para investigar primeiro é o ecossistema do addon-nuvio, especialmente os providers AnimeFire e AnimesDigital. O repositório declara que esses providers retornam URLs diretas de vídeo para player nativo: AnimeFire em MP4 e AnimesDigital em HLS, ambos com conteúdo PT-BR. O mesmo projeto diz ter testado uma bateria de 49 séries populares que inclui Attack on Titan e reporta taxa agregada de 92% de sucesso no conjunto de fontes. 
+
+Isso é particularmente compatível com o Tomato porque o estado atual do projeto já provou reprodução de MP4 local no iPhone, e o passo técnico pendente é justamente validar uma URL remota real no AVPlayer. 
+
+Minha ordem de prioridade seria: addon-nuvio/AnimeFire → addon-nuvio/AnimesDigital → API-GOYABU.io → componentes selecionados do GoAnime/anime-sdk. Eu descartaria como base principal HiAnime, Kuhi/Miruro e soluções semelhantes, não por falta de catálogo, mas porque várias delas dependem explicitamente de desempacotamento, decriptação, injeção de Referer, proxies de segmentos ou contorno de Cloudflare; isso contradiz o requisito anterior de não contornar controles de acesso e também tende a ser muito mais frágil para um app iOS. 
+
+Há uma ressalva importante: os projetos abaixo são implementações de terceiros que indexam ou extraem mídia hospedada em outros lugares. O fato de um endpoint ser público, de retornar MP4/HLS ou de o código estar no GitHub não comprova autorização dos titulares dos animes. Portanto, tecnicamente eles podem funcionar; juridicamente, eu não trataria esses catálogos como “licenciados” sem evidência adicional. 
+
+Os candidatos que realmente valem testar
+addon-nuvio: hoje é o melhor alvo para o Tomato
+O projeto Streams Brasil / addon-nuvio foi feito especificamente para entregar streams PT-BR a um player nativo. A documentação lista cinco providers e informa os formatos resultantes: RedeCanais em MP4/HLS, VideasyBR em HLS, AnimeFire em MP4 e AnimesDigital em HLS. O ponto mais interessante para o Tomato é que ele explicitamente evita iframe como resultado final e tenta entregar uma URL reproduzível diretamente. 
+
+Para anime, eu concentraria os testes em dois providers. O AnimeFire é descrito como catálogo de anime PT-BR, dublado ou legendado, retornando MP4 direto em múltiplas resoluções; o AnimesDigital é descrito como catálogo de anime/desenhos/doramas PT-BR e fornece HLS direto. 
+
+A documentação do addon-nuvio também informa que a bateria de regressão inclui Attack on Titan, além de Naruto, Jujutsu Kaisen, My Hero Academia, Hunter x Hunter, Demon Slayer e Death Note, entre várias outras séries. Isso é evidência razoável de que AOT foi pelo menos considerado no teste do agregador; não é prova de que todos os episódios, temporadas ou idiomas de AOT estejam funcionando neste exato momento. 
+
+The Quintessential Quintuplets não aparece explicitamente na bateria publicada que encontrei, então eu classificaria TQQ como “não verificado”, não como ausente. A arquitetura do provider pode encontrá-lo se estiver indexado no AnimeFire ou AnimesDigital, mas isso precisa de um teste real de busca e resolução de episódio. 
+
+Para o Tomato, esta é a combinação mais promissora porque o resultado esperado bate exatamente com os formatos que o AVPlayer entende nativamente: uma URL HTTPS de MP4 ou uma master playlist HLS. O repositório descreve seu objetivo como produzir .mp4 ou .m3u8 para player nativo. 
+
+API-GOYABU.io: fluxo mais parecido com uma API clássica
+Existe também um projeto chamado API-GOYABU.io que expõe uma API REST sobre o catálogo do Goyabu. O README define uma URL-base pública e descreve funções de busca, episódios, lançamentos, gêneros e vídeos, tornando-o conceitualmente muito próximo do fluxo que você quer no Tomato. 
+
+A vantagem dele para o Tomato é arquitetural: em vez de portar um scraper inteiro para Swift, o app poderia consumir JSON e receber os dados de episódio. A desvantagem é que o repositório é pequeno, tem pouca adoção pública e a estabilidade do serviço hospedado não está bem estabelecida pela documentação disponível. 
+
+Outro projeto independente, o anime-sdk, implementa Goyabu como provider PT-BR e descreve o mecanismo atual como leitura dos dados do player e obtenção de um stream googlevideo.com. Isso confirma que há um caminho técnico de Goyabu → URL de mídia, mas também mostra que ele depende de detalhes internos do site e, portanto, pode quebrar quando o site mudar. 
+
+Para uso no Tomato, eu testaria a API-GOYABU antes de portar qualquer scraper de Goyabu para Swift. Se ela devolver uma URL HTTPS reproduzível diretamente sem desafios ou controles adicionais, pode ser uma fonte secundária excelente. Se exigir resolver desafios ou simular navegador, eu abandonaria esse caminho.
+
+GoAnime: excelente referência de arquitetura, mas não o copiaria inteiro
+O GoAnime é provavelmente o projeto mais maduro dentre os encontrados para agregação de anime PT-BR. Ele oferece seleção de fontes, busca, episódios, reprodução e suporte explícito a português brasileiro. A versão atual expõe providers como Goyabu e AnimeFire e possui arquitetura separada por source/provider. 
+
+O código é publicado sob licença MIT, o que torna sua arquitetura e implementação reutilizáveis do ponto de vista da licença do software. Isso não transfere qualquer licença sobre os vídeos servidos pelas fontes. 
+
+A estrutura interna do projeto também é útil para o Tomato: cada provider é isolado, existe uma camada de resolução/fallback e fontes podem ser habilitadas ou desabilitadas sem alterar o restante da aplicação. A documentação inclusive chama o Goyabu de implementação de referência para novos providers. 
+
+O problema é que a versão atual do GoAnime passou a empregar mecanismos específicos para lidar com desafios Cloudflare em algumas fontes, inclusive Goyabu. As notas da versão 2.0.5, de 5 de dezembro de 2026, dizem que o projeto atualizou seu cfsolve para voltar a ultrapassar o desafio do Goyabu. Esse é exatamente o tipo de dependência que eu não colocaria no Tomato: além de ser frágil, não encaixa no requisito de evitar contorno de controles de acesso. 
+
+Portanto, eu usaria GoAnime como blueprint de arquitetura, não como backend literal.
+
+Fontes que parecem poderosas, mas eu descartaria para este projeto
+Kuhi/anime-api parece impressionante à primeira vista: possui múltiplos providers, busca por AniList, listas de episódios, HLS/MP4/DASH, áudio sub/dub e seleção automática de fonte. Porém, sua própria documentação mostra dependência de decriptação AES, transformações WASM, proxies que reescrevem playlists e injeção de Referer em playlists e segmentos. 
+
+Isso criaria três problemas para o Tomato. Primeiro, aumenta brutalmente a fragilidade: qualquer mudança de provider quebra o pipeline. Segundo, exige normalmente um backend intermediário em vez de um app iOS simples. Terceiro, entra justamente na categoria de contorno de proteção que o projeto havia decidido evitar. A própria API afirma que o endpoint /proxy_m3u8 injeta Referer e que segmentos também são proxificados dessa forma. 
+
+A nova HiAnime-API é parecida. Ela consegue listar anime, episódios e resolver múltiplos providers para master playlists HLS em 1080p/720p/360p, mas alguns resolvers desempacotam JavaScript ou interceptam requisições, e um provider depende de Puppeteer e continua bloqueado pelo Cloudflare. Além disso, a classificação de áudio publicada é principalmente sub e dub em inglês, não PT-BR. 
+
+MiruroAPI e projetos semelhantes também retornam M3U8 e episódios, porém os próprios READMEs descrevem uso de chaves de ofuscação, ScraperAPI/FlareSolverr e mecanismos para passar por Cloudflare. Isso os torna inadequados para o desenho simples e nativo que faz sentido no Tomato. 
+
+Em outras palavras: tecnicamente há dezenas de APIs “anime streaming”, mas as que parecem mais universais são justamente as que exigem mais magia de extração. Para o Tomato, uma fonte PT-BR mais simples que devolva MP4/HLS direto é muito melhor que um agregador gigantesco dependente de seis resolvers. 
+
+Comparação prática para o Tomato
+Fonte	PT-BR	Saída final	Catálogo	AOT	TQQ	Complexidade	Viabilidade no Tomato
+addon-nuvio / AnimeFire	Sim, dub/leg segundo o projeto	MP4 direto	Anime	Testado no conjunto do addon	Não verificado	Baixa–média	Muito alta para protótipo 
+addon-nuvio / AnimesDigital	Sim, dub/leg segundo o projeto	HLS direto	Anime/desenhos/doramas	Possível via conjunto de fontes	Não verificado	Média	Muito alta 
+API-GOYABU.io	Foco BR	API de catálogo/vídeo	Anime	Não comprovado na documentação	Não comprovado	Baixa se o endpoint estiver saudável	Alta como fallback 
+Goyabu via anime-sdk	PT-BR dub	URL googlevideo	Anime	Não verificado	Não verificado	Média/frágil	Média 
+GoAnime	Sim	depende do provider	Muito amplo	provável, não verificado aqui	provável, não verificado aqui	Alta	Excelente referência, ruim como dependência direta 
+Kuhi	majoritariamente sub/dub EN	HLS/MP4/DASH	Muito amplo	provável	provável	Muito alta	Baixa para o Tomato 
+HiAnime-API	sub/dub EN	HLS	Muito amplo	provável	provável	Alta	Baixa para PT-BR 
+
+A diferença principal é que AnimeFire/AnimesDigital parecem resolver exatamente a última milha que falta ao Tomato: transformar um episódio em uma mídia que o player nativo consegue abrir. O arquivo de estado já registra que o iPhone reproduz MP4 local, enquanto a reprodução remota no aparelho ainda precisa ser comprovada. 
+
+Arquitetura Swift que eu usaria
+Eu não acoplaria o Tomato a nenhum site diretamente na UI. Criaria um protocolo de fonte e faria todo provider devolver exatamente a mesma estrutura interna. Isso copia a ideia arquitetural do GoAnime, que separa providers e permite habilitar/desabilitar fontes individualmente. 
+
+swift
+Copiar
+protocol AnimeStreamSource {
+    var id: String { get }
+    var displayName: String { get }
+
+    func search(_ query: String) async throws -> [AnimeHit]
+    func episodes(for anime: AnimeHit) async throws -> [Episode]
+    func stream(for episode: Episode) async throws -> StreamResult
+}
+
+struct StreamResult {
+    let url: URL
+    let kind: StreamKind       // .mp4 ou .hls
+    let language: String?      // "pt-BR"
+    let subtitles: [SubtitleTrack]
+}
+O provider do AnimeFire ficaria responsável apenas por busca → episódio → URL de mídia; o provider do AnimesDigital faria o mesmo. Nenhuma tela do Tomato precisaria saber como a URL foi obtida. Se uma fonte morrer, você troca só o adapter. Esse modelo é coerente com a forma como GoAnime registra fontes independentes e com a estratégia de providers do addon-nuvio. 
+
+No player, uma URL HLS ou MP4 HTTPS pode entrar diretamente em AVURLAsset/AVPlayerItem/AVPlayer. O Tomato já possui AVPlayerItem, AVPlayer e VideoPlayer no código de teste descrito no relatório, então a mudança estrutural necessária é pequena: substituir a mídia de teste por um StreamResult.url. 
+
+swift
+Copiar
+let item = AVPlayerItem(url: stream.url)
+let player = AVPlayer(playerItem: item)
+player.play()
+Eu também manteria a camada de metadados separada. AniList ou outra base pode continuar fornecendo capa, título, temporada e IDs, enquanto o provider de streaming resolve episódios de forma independente. Isso evita que um bloqueio ou quebra em uma fonte derrube a pesquisa inteira. O Tomato já foi estruturado dessa forma parcialmente, com AniList no cliente de metadados e player separado. 
+
+Caminho concreto que eu seguiria no Tomato
+O primeiro experimento que vale a pena fazer agora não é AOT inteiro, nem catálogo completo, nem AniList. É pegar um único episódio retornado pelo provider AnimeFire do addon-nuvio, obter a URL final de MP4 e colocá-la no PlayerTestScreen. Se tocar no iPhone, avançar, pausar e continuar funcionando, você terá validado pela primeira vez o caminho que realmente importa: fonte externa → URL remota → AVPlayer → iPhone. O addon-nuvio afirma que AnimeFire retorna MP4 direto para player nativo, enquanto o relatório atual confirma que o player do Tomato já aceita MP4 local. 
+ 
+
+Depois eu faria exatamente o mesmo com AnimesDigital/HLS. Isso dá ao Tomato dois tipos de fonte independentes: uma MP4 e uma HLS. Se ambos funcionarem, a arquitetura básica do app está resolvida. 
+
+Só então eu ligaria busca e episódios. Para AOT, há pelo menos uma evidência concreta favorável: Attack on Titan aparece explicitamente na bateria de títulos do addon-nuvio. Para TQQ, eu não encontrei confirmação documental; portanto, ele deve ser usado como segundo teste de cobertura, não como premissa de que está disponível. 
+
+Se AnimeFire falhar em determinado anime, AnimesDigital seria o fallback imediato. Se ambos falharem, eu testaria a API-GOYABU. Se a API-GOYABU exigir mecanismos de navegador/desafio, eu não investiria tempo ali e seguiria procurando outro provider simples. O maior erro agora seria transformar o Tomato em um mini-Chromium com Cloudflare solver, decriptação e proxies de segmentos; projetos como GoAnime, Kuhi e HiAnime mostram o quanto esse caminho fica complexo e frágil. 
+
+A conclusão da pesquisa é, portanto, bem diferente da anterior: há candidatos não oficiais tecnicamente compatíveis com o Tomato, e o melhor ponto de ataque atual é o código do addon-nuvio, começando por AnimeFire e AnimesDigital. Não está comprovado ainda que eles forneçam todo AOT ou TQQ em PT-BR no dia de hoje, mas existe evidência concreta de MP4/HLS nativo, foco brasileiro e teste recente envolvendo Attack on Titan. Isso é suficientemente forte para justificar um protótipo real no iPhone antes de procurar outra coisa. 

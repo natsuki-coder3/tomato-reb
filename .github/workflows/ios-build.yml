@@ -2,6 +2,11 @@ name: Build iOS (unsigned)
 
 on:
   workflow_dispatch:
+    inputs:
+      player_test:
+        description: Build the in-app player test instead of the standard app
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,13 +22,23 @@ jobs:
       - name: Test API package
         run: swift test --package-path ios-api
       - name: Build unsigned IPA
-        run: sh ios/build-unsigned.sh
+        id: ipa
+        env:
+          PLAYER_TEST: ${{ inputs.player_test }}
+        run: |
+          if [ "$PLAYER_TEST" = true ]; then
+            sh ios/build-unsigned.sh --player-test
+            echo 'name=TomatoPlayerTest-unsigned' >> "$GITHUB_OUTPUT"
+          else
+            sh ios/build-unsigned.sh
+            echo 'name=TomatoPersonal-unsigned' >> "$GITHUB_OUTPUT"
+          fi
       - name: Verify IPA metadata
-        run: python3 ios/verify_ipa.py ios/build/unsigned/TomatoPersonal-unsigned.ipa
+        run: python3 ios/verify_ipa.py "ios/build/unsigned/${{ steps.ipa.outputs.name }}.ipa"
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: TomatoPersonal-unsigned
-          path: ios/build/unsigned/TomatoPersonal-unsigned.ipa
+          name: ${{ steps.ipa.outputs.name }}
+          path: ios/build/unsigned/${{ steps.ipa.outputs.name }}.ipa
           if-no-files-found: error
           retention-days: 7

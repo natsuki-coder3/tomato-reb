@@ -1,0 +1,9 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/resources/mpv.exe
+src-tauri/resources/mpv.com
+src-tauri/resources/*.dll
+artifacts/
+.npm-cache/
+.mpv-download.zip
